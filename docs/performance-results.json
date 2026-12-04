@@ -1,0 +1,243 @@
+{
+  "generatedAt": "2026-10-09T06:56:58.010Z",
+  "database": "dacs2_perf_test",
+  "environment": {
+    "node": "v24.17.0",
+    "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35229, 64-bit",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "architecture": "x64",
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "logicalCpus": 16,
+    "totalMemoryGiB": 15.7
+  },
+  "dataset": {
+    "allJobs": 530,
+    "performanceJobs": 500,
+    "cvFiles": 5,
+    "publicActiveJobs": 527
+  },
+  "method": {
+    "transport": "Supertest through createApp with real PostgreSQL; one serial request at a time",
+    "warmupIterations": 5,
+    "measuredIterations": 40,
+    "percentile": "nearest-rank p95",
+    "includes": "Express middleware, PostgreSQL count+list queries, JSON serialization and local HTTP round trip",
+    "excludes": "browser rendering, frontend assets, OSM tiles and concurrent load"
+  },
+  "sharedFilterVerification": {
+    "verified": true,
+    "totalListIds": 201,
+    "totalMapIds": 200,
+    "totalMappable": 201,
+    "truncated": true,
+    "comparedPrefixCount": 200
+  },
+  "allMaximumsUnderOneSecond": true,
+  "scenarios": [
+    {
+      "name": "Danh sách mới nhất",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "sort": "newest",
+        "page": 1,
+        "pageSize": 20
+      },
+      "returnedCount": 20,
+      "total": 527,
+      "truncated": false,
+      "medianMs": 13.211,
+      "p95Ms": 17.267,
+      "minMs": 10.745,
+      "maxMs": 18.63,
+      "samplesMs": [
+        13.502, 14.071, 14.117, 14.442, 14.773, 12.862, 12.591, 13.392, 12.117, 12.653, 12.782,
+        12.032, 11.999, 10.745, 12.943, 13.03, 11.417, 11.991, 13.493, 14.298, 11.91, 12.832,
+        11.927, 14.709, 11.075, 11.232, 11.441, 12.56, 10.982, 16.146, 17.267, 15.927, 15.052,
+        16.854, 15.04, 18.142, 14.746, 18.63, 15.208, 15.477
+      ]
+    },
+    {
+      "name": "Từ khóa không dấu",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "q": "lap trinh vien",
+        "sort": "newest",
+        "pageSize": 20
+      },
+      "returnedCount": 20,
+      "total": 500,
+      "truncated": false,
+      "medianMs": 22.266,
+      "p95Ms": 27.577,
+      "minMs": 17.84,
+      "maxMs": 37.756,
+      "samplesMs": [
+        19.868, 22.061, 22.7, 21.25, 21.139, 23.414, 20.614, 22.203, 20.63, 19.094, 25.819, 17.953,
+        19.953, 23.858, 23.406, 21.415, 23.528, 19.484, 21.013, 22.147, 17.84, 23.013, 23.515,
+        20.157, 22.999, 20.222, 23.887, 22.188, 21.168, 22.329, 21.46, 25.237, 27.272, 25.318,
+        27.577, 27.84, 26.822, 22.672, 26.553, 37.756
+      ]
+    },
+    {
+      "name": "Lọc AND, lương giao nhau, sắp xếp lương",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "q": "lap trinh vien",
+        "cityId": "587ce7c8-d5a7-495e-8d91-416d3b7d67d6",
+        "categoryId": "54a47c25-09b7-4c35-bacc-ab362afcb7bd",
+        "employmentType": "full_time",
+        "workMode": "onsite",
+        "maxRequiredExperience": 2,
+        "salaryMin": 18000000,
+        "salaryMax": 21000000,
+        "sort": "salary_desc",
+        "pageSize": 20
+      },
+      "returnedCount": 20,
+      "total": 201,
+      "truncated": false,
+      "medianMs": 25.082,
+      "p95Ms": 30.666,
+      "minMs": 20.061,
+      "maxMs": 37.331,
+      "samplesMs": [
+        30.45, 23.828, 22.605, 22.817, 25.896, 24.662, 21.328, 29.056, 24.553, 26.165, 28.654,
+        25.99, 26.801, 23.58, 20.061, 23.884, 25.35, 24.237, 25.862, 25.569, 21.423, 23.617, 26.528,
+        28.101, 22.594, 21.535, 29.023, 37.331, 27.407, 23.21, 22.31, 24.032, 30.552, 24.815,
+        20.226, 30.666, 29.007, 29.575, 31.058, 20.765
+      ]
+    },
+    {
+      "name": "Bán kính 3 km và sắp xếp khoảng cách",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "q": "lap trinh vien",
+        "lat": 21.0285,
+        "lng": 105.8542,
+        "radiusKm": 3,
+        "sort": "distance_asc",
+        "pageSize": 20
+      },
+      "returnedCount": 20,
+      "total": 500,
+      "truncated": false,
+      "medianMs": 35.644,
+      "p95Ms": 51.869,
+      "minMs": 24.389,
+      "maxMs": 52.07,
+      "samplesMs": [
+        51.869, 52.07, 50.457, 51.906, 32.241, 40.307, 38.363, 37.449, 33.505, 37.873, 37.225,
+        31.205, 33.697, 24.389, 44.675, 30.39, 37.358, 37.307, 41.131, 40.115, 37.557, 35.285,
+        41.235, 31.994, 32.809, 43.366, 32.962, 35.995, 40.179, 32.198, 30.615, 39.078, 34.634,
+        28.778, 28.708, 33.486, 30.398, 35.292, 34.449, 30.828
+      ]
+    },
+    {
+      "name": "Từ khóa + AND + bán kính + khoảng cách",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "q": "lap trinh vien",
+        "cityId": "587ce7c8-d5a7-495e-8d91-416d3b7d67d6",
+        "categoryId": "54a47c25-09b7-4c35-bacc-ab362afcb7bd",
+        "employmentType": "full_time",
+        "workMode": "onsite",
+        "maxRequiredExperience": 2,
+        "salaryMin": 18000000,
+        "salaryMax": 21000000,
+        "lat": 21.0285,
+        "lng": 105.8542,
+        "radiusKm": 3,
+        "sort": "distance_asc",
+        "pageSize": 20
+      },
+      "returnedCount": 20,
+      "total": 201,
+      "truncated": false,
+      "medianMs": 23.81,
+      "p95Ms": 29.076,
+      "minMs": 16.683,
+      "maxMs": 34.163,
+      "samplesMs": [
+        24.026, 16.683, 21.637, 29.076, 27.873, 23.11, 23.056, 19.265, 18.35, 18.76, 24.746, 26.773,
+        29.424, 26.444, 23.631, 28.191, 22.389, 21.186, 23.15, 20.529, 24.315, 22.416, 17.618,
+        26.366, 24.122, 25.167, 34.163, 23.99, 22.732, 26.566, 20.864, 17.194, 25.069, 26.262,
+        25.149, 21.058, 18.185, 20.852, 24.275, 24.045
+      ]
+    },
+    {
+      "name": "Bản đồ toàn bộ: giới hạn 200",
+      "endpoint": "/api/v1/jobs/map",
+      "query": {
+        "sort": "newest"
+      },
+      "returnedCount": 200,
+      "total": 524,
+      "truncated": true,
+      "medianMs": 31.805,
+      "p95Ms": 45.906,
+      "minMs": 22.789,
+      "maxMs": 46.415,
+      "samplesMs": [
+        31.49, 28.285, 37.664, 44.24, 22.789, 29.493, 29.281, 30.022, 29.097, 30.747, 31.836, 39.62,
+        26.585, 27.144, 31.408, 23.112, 25.667, 27.858, 26.084, 27.851, 31.774, 32.683, 36.588,
+        35.882, 33.336, 40.332, 45.906, 34.959, 46.078, 32.815, 41.91, 37.248, 38.765, 31.71,
+        46.415, 33.464, 28.872, 29.301, 36.536, 37.349
+      ]
+    },
+    {
+      "name": "Bản đồ cùng bộ lọc AND + bán kính",
+      "endpoint": "/api/v1/jobs/map",
+      "query": {
+        "q": "lap trinh vien",
+        "cityId": "587ce7c8-d5a7-495e-8d91-416d3b7d67d6",
+        "categoryId": "54a47c25-09b7-4c35-bacc-ab362afcb7bd",
+        "employmentType": "full_time",
+        "workMode": "onsite",
+        "maxRequiredExperience": 2,
+        "salaryMin": 18000000,
+        "salaryMax": 21000000,
+        "lat": 21.0285,
+        "lng": 105.8542,
+        "radiusKm": 3,
+        "sort": "distance_asc"
+      },
+      "returnedCount": 200,
+      "total": 201,
+      "truncated": true,
+      "medianMs": 37.366,
+      "p95Ms": 53.323,
+      "minMs": 24.483,
+      "maxMs": 56.35,
+      "samplesMs": [
+        50.504, 38.297, 41.634, 41.593, 44.328, 34.554, 30.688, 45.83, 39.029, 41.943, 31.87,
+        33.509, 43.952, 33.787, 42.376, 33.752, 47.838, 32.006, 34.643, 31.252, 56.35, 32.681,
+        32.918, 34.827, 35.643, 36.064, 33.904, 41.301, 24.483, 54.465, 34.179, 36.325, 36.506,
+        41.911, 53.323, 38.603, 40.45, 48.13, 35.131, 38.226
+      ]
+    },
+    {
+      "name": "Trang 20: offset và sắp xếp ổn định",
+      "endpoint": "/api/v1/jobs",
+      "query": {
+        "q": "lap trinh vien",
+        "page": 20,
+        "pageSize": 20,
+        "sort": "salary_desc"
+      },
+      "returnedCount": 20,
+      "total": 500,
+      "truncated": false,
+      "medianMs": 24.077,
+      "p95Ms": 27.479,
+      "minMs": 17.201,
+      "maxMs": 31.551,
+      "samplesMs": [
+        25.411, 25.967, 27.479, 23.856, 24.299, 20.792, 27.034, 25.024, 26.117, 21.427, 22.463,
+        22.906, 25.86, 23.134, 22.145, 22.381, 22.539, 23.07, 23.382, 22.699, 22.191, 21.648,
+        23.827, 24.534, 25.522, 23.371, 18.923, 24.845, 25.393, 22.869, 17.201, 26.569, 25.002,
+        23.658, 25.465, 26.225, 26.302, 29.184, 31.551, 24.603
+      ]
+    }
+  ]
+}

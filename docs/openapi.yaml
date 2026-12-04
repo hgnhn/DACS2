@@ -1,0 +1,2672 @@
+openapi: 3.1.0
+info:
+  title: API đồ án tuyển dụng theo vị trí
+  version: 1.0.0
+  description: Hợp đồng theo server/src/app.js và domain.js. Không có API CV dành cho admin. Nội dung lỗi backend dùng
+    code; UI dịch theo code, không dịch dữ liệu người dùng.
+servers:
+  - url: http://localhost:3000/api/v1
+paths:
+  /auth/csrf:
+    get:
+      summary: Tạo/đọc token CSRF
+      description: "Quyền: public."
+      tags:
+        - auth
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: &a1
+                        type: string
+                    required:
+                      - token
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /auth/me:
+    get:
+      summary: User phiên hiện tại hoặc null
+      description: "Quyền: public. Không trả 401 khi chưa login; data=null."
+      tags:
+        - auth
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    anyOf:
+                      - $ref: "#/components/schemas/User"
+                      - type: "null"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /auth/register:
+    post:
+      summary: Đăng ký, đăng nhập ngay
+      description: "Quyền: public."
+      tags:
+        - auth
+      security: []
+      parameters:
+        - &a2
+          name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema: *a1
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/User"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Register"
+  /auth/login:
+    post:
+      summary: Đăng nhập, regenerate session
+      description: "Quyền: public. Sai email/password hoặc blocked cùng trả INVALID_CREDENTIALS. Rate40/IP và10/email mỗi15phút."
+      tags:
+        - auth
+      security: []
+      parameters:
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/User"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+  /auth/logout:
+    post:
+      summary: Hủy session
+      description: "Quyền: public."
+      tags:
+        - auth
+      security: []
+      parameters:
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: "null"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/password:
+    patch:
+      summary: Đổi mật khẩu
+      description: "Quyền: authenticated. Tăng authVersion, vô hiệu mọi session kể cả hiện tại; data=null và yêu cầu login mới."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: "null"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Password"
+  /catalogs:
+    get:
+      summary: Danh mục có tên vi/en
+      description: "Quyền: public."
+      tags:
+        - catalogs
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Catalogs"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /jobs:
+    get:
+      summary: Tìm việc còn hoạt động
+      description: "Quyền: public. AND filters. Lương giao nhau, loại NULL khi lọc. sort có id làm tie-break. GPS không lưu
+        vào browser URL/log."
+      tags:
+        - jobs
+      security: []
+      parameters:
+        - &a4
+          name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+          description: Tiêu đề/công ty/mô tả, bỏ dấu và không phân biệt hoa thường
+        - &a5
+          name: cityId
+          in: query
+          schema: &a3
+            type: string
+            format: uuid
+        - &a6
+          name: categoryId
+          in: query
+          schema: *a3
+        - &a7
+          name: employmentType
+          in: query
+          schema:
+            type: string
+            enum:
+              - full_time
+              - part_time
+              - internship
+        - &a8
+          name: workMode
+          in: query
+          schema:
+            type: string
+            enum:
+              - onsite
+              - hybrid
+              - remote
+        - &a9
+          name: maxRequiredExperience
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 50
+        - &a10
+          name: salaryMin
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000
+        - &a11
+          name: salaryMax
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000
+        - &a12
+          name: lat
+          in: query
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - &a13
+          name: lng
+          in: query
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - &a14
+          name: radiusKm
+          in: query
+          schema:
+            type: number
+            enum:
+              - 3
+              - 5
+              - 10
+              - 20
+              - 50
+          description: lat/lng/radius phải đủ bộ; khoảng cách đường thẳng
+        - &a15
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - newest
+              - salary_desc
+              - distance_asc
+            default: newest
+          description: distance_asc cần điểm tìm kiếm
+        - &a16
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - &a17
+          name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /jobs/map:
+    get:
+      summary: Tìm tọa độ với điều kiện chung
+      description: "Quyền: public. Tối đa200 việc có tọa độ; page/pageSize không giới hạn bản đồ."
+      tags:
+        - jobs
+      security: []
+      parameters:
+        - *a4
+        - *a5
+        - *a6
+        - *a7
+        - *a8
+        - *a9
+        - *a10
+        - *a11
+        - *a12
+        - *a13
+        - *a14
+        - *a15
+        - *a16
+        - *a17
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+                  meta:
+                    $ref: "#/components/schemas/MapMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /jobs/{id}:
+    get:
+      summary: Chi tiết việc public
+      description: "Quyền: public. Closed/expired xem được nếu không hidden/owner blocked. canApply quyết định nhận hồ sơ."
+      tags:
+        - jobs
+      security: []
+      parameters:
+        - &a18
+          name: id
+          in: path
+          required: true
+          schema: *a3
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /companies/{id}:
+    get:
+      summary: Company và tin đang tuyển public
+      description: "Quyền: public."
+      tags:
+        - companies
+      security: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CompanyPublic"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/profile:
+    get:
+      summary: Hồ sơ cá nhân
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Profile"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    patch:
+      summary: Sửa hồ sơ, không sửa snapshot cũ
+      description: "Quyền: candidate own. skills không gửi thì giữ nguyên; [] xóa toàn bộ. Tối đa 10 kỹ năng, 40 ký tự mỗi kỹ năng."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Profile"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Profile"
+  /employer/company:
+    get:
+      summary: Company của employer
+      description: "Quyền: employer own. 404 khi chưa tạo."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Company"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Tạo một company
+      description: "Quyền: employer own."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Company"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyInput"
+    patch:
+      summary: Sửa company
+      description: "Quyền: employer own."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Company"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyPatch"
+  /employer/jobs:
+    get:
+      summary: Tin của employer
+      description: "Quyền: employer own."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - name: status
+          in: query
+          schema: &a22
+            type: string
+            enum:
+              - draft
+              - published
+              - closed
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Tạo draft hoặc published
+      description: "Quyền: employer own. Draft có thể thiếu nội dung. Publish cần complete company và fields. Deadline hết
+        ngày Asia/Ho_Chi_Minh."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobInput"
+  /employer/jobs/{id}:
+    get:
+      summary: Chi tiết own tin kể cả draft/hidden
+      description: "Quyền: employer own."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    patch:
+      summary: Sửa own tin chưa closed
+      description: "Quyền: employer own. Không nhận status ở endpoint này. Validate dữ liệu sau merge current+patch."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobPatch"
+  /employer/jobs/{id}/status:
+    patch:
+      summary: Publish draft hoặc close published
+      description: "Quyền: employer own. Không reopen. expectedStatus optional cho job; khóa job cùng apply/hide."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobStatus"
+  /me/cvs:
+    get:
+      summary: Liệt kê CV kể cả archive
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CV"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Upload một PDF private
+      description: "Quyền: candidate own. 5MiB/file;20file và100MiB gồm archived;10upload/15phút. Kiểm
+        extension/MIME/signature, không quét virus."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a2
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CV"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF <=5242880 bytes
+              required:
+                - file
+              additionalProperties: false
+  /me/cvs/{id}/archive:
+    patch:
+      summary: Lưu trữ hoặc dùng lại CV
+      description: "Quyền: candidate own. Không xóa file; archived không dùng cho đơn mới."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CV"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Archive"
+  /me/cvs/{id}/download:
+    get:
+      summary: Tải CV attachment
+      description: "Quyền: candidate own. Ứng viên tải own CV kể cả archived."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: PDF private, Cache-Control no-store, Content-Disposition attachment
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/saved-jobs:
+    get:
+      summary: Tin đã lưu own
+      description: "Quyền: candidate own. Hidden/owner blocked chỉ metadata unavailable; closed/expired giữ nhãn."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/Job"
+                        - $ref: "#/components/schemas/SavedUnavailable"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/saved-jobs/{jobId}:
+    put:
+      summary: Lưu việc idempotent
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: *a3
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      jobId: *a3
+                      saved:
+                        type: boolean
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      summary: Bỏ lưu idempotent
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: *a3
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      jobId: *a3
+                      saved:
+                        type: boolean
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /jobs/{id}/applications:
+    post:
+      summary: Ứng tuyển một lần
+      description: "Quyền: candidate own. Own CV chưa archived. Khóa owner/job/candidate/CV; snapshot và event atomic. UNIQUE
+        vẫn chặn sau withdraw."
+      tags:
+        - jobs
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Application"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationInput"
+  /me/applications:
+    get:
+      summary: Đơn của ứng viên
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - &a19
+          name: status
+          in: query
+          schema: &a47
+            type: string
+            enum:
+              - submitted
+              - reviewing
+              - interview_invited
+              - accepted
+              - rejected
+              - withdrawn
+        - &a20
+          name: jobId
+          in: query
+          schema: *a3
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Application"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/applications/{id}:
+    get:
+      summary: Own đơn và lịch sử đầy đủ
+      description: "Quyền: candidate own."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Application"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/applications/{id}/withdraw:
+    patch:
+      summary: Rút đơn chưa kết thúc
+      description: "Quyền: candidate own. expectedStatus bắt buộc; accepted/rejected/withdrawn kết thúc."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Application"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Withdraw"
+  /employer/applications:
+    get:
+      summary: Ứng viên vào own jobs
+      description: "Quyền: employer own job. q tìm chuỗi con bỏ dấu và không phân biệt hoa thường trong tên hoặc từng kỹ năng
+        trong snapshot. Kết quả tìm theo q loại đơn đã rút. Nếu không có q, đơn đã rút chỉ trả metadata lịch sử, không
+        snapshot/contact/CV/coverLetter."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - *a19
+        - *a20
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: &a21
+                      oneOf:
+                        - $ref: "#/components/schemas/Application"
+                        - $ref: "#/components/schemas/WithdrawnApplication"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/applications/{id}:
+    get:
+      summary: Own applicant, privacy sau withdraw
+      description: "Quyền: employer own job."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a21
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/applications/{id}/cv:
+    get:
+      summary: Tải CV attachment
+      description: "Quyền: employer own job. Dùng cho tải xuống và fetch nhị phân để xem bằng PDF.js. Express hỗ trợ HEAD cùng
+        kiểm tra quyền để revalidate viewer. 404 sau withdrawn; khóa hàng application trong khi gửi file để tuần tự hóa
+        với withdraw. Admin không quyền; private,no-store."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+      responses:
+        "200":
+          description: PDF private, Cache-Control no-store, Content-Disposition attachment
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/applications/{id}/status:
+    patch:
+      summary: Xử lý own application
+      description: "Quyền: employer own job. expectedStatus bắt buộc. interview_invited cần note. UPDATE+event atomic."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a21
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationStatus"
+  /jobs/{id}/reports:
+    post:
+      summary: Báo cáo tin public
+      description: "Quyền: candidate."
+      tags:
+        - jobs
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: *a3
+                      status:
+                        type: string
+                        const: pending
+                      createdAt: &a24
+                        type: string
+                        format: date-time
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+  /admin/stats:
+    get:
+      summary: Thống kê số lượng
+      description: "Quyền: admin."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Stats"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/jobs:
+    get:
+      summary: Tin mọi trạng thái
+      description: "Quyền: admin."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - name: status
+          in: query
+          schema: *a22
+        - name: hidden
+          in: query
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/jobs/{id}/moderation:
+    patch:
+      summary: Ẩn hoặc khôi phục tin
+      description: "Quyền: admin. hidden=true cần reason; flag và audit atomic; không reopen closed."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Job"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Moderation"
+  /admin/users:
+    get:
+      summary: Danh sách users
+      description: "Quyền: admin."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - name: role
+          in: query
+          schema: &a23
+            type: string
+            enum:
+              - candidate
+              - employer
+              - admin
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - blocked
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/users/{id}/status:
+    patch:
+      summary: Khóa hoặc mở khóa user
+      description: "Quyền: admin. Không khóa admin. Cả block/unblock tăng authVersion; session cũ không revive."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: *a3
+                      name: *a1
+                      email: *a1
+                      role: *a23
+                      status:
+                        type: string
+                        enum:
+                          - active
+                          - blocked
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserStatus"
+  /admin/reports:
+    get:
+      summary: Báo cáo tin
+      description: "Quyền: admin."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a16
+        - *a17
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - dismissed
+              - job_hidden
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Report"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/reports/{id}:
+    patch:
+      summary: Dismiss hoặc hide_job
+      description: "Quyền: admin. Report phải pending; hide job + report handled + audit atomic."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a18
+        - *a2
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: *a3
+                      jobId: *a3
+                      status:
+                        type: string
+                        enum:
+                          - dismissed
+                          - job_hidden
+                      resolutionNote: *a1
+                      handledAt: *a24
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportAction"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: vieclam.sid
+      description: HttpOnly, SameSite=Lax, max8h tuyệt đối; Secure khi COOKIE_SECURE=true
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: *a1
+            message: *a1
+            fields:
+              type: object
+              additionalProperties: *a1
+          required:
+            - code
+            - message
+          additionalProperties: false
+      required:
+        - error
+      additionalProperties: false
+    User:
+      type: object
+      properties:
+        id: *a3
+        name: *a1
+        email:
+          type: string
+          format: email
+        role: *a23
+      required:
+        - id
+        - name
+        - email
+        - role
+      additionalProperties: false
+    Register:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        role:
+          type: string
+          enum:
+            - candidate
+            - employer
+      required:
+        - name
+        - email
+        - password
+        - role
+      additionalProperties: false
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required:
+        - email
+        - password
+      additionalProperties: false
+    Password:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+        newPassword:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required:
+        - currentPassword
+        - newPassword
+      additionalProperties: false
+    Profile:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 40
+        bio:
+          type: string
+          maxLength: 3000
+        education:
+          type: string
+          maxLength: 6000
+        experience:
+          type: string
+          maxLength: 6000
+        skills: &a46
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          description: Danh sách theo thứ tự ưu tiên; chuẩn hóa NFC/khoảng trắng và bỏ trùng không phân biệt hoa thường. Không
+            dịch nội dung.
+      additionalProperties: false
+    CompanyInput:
+      type: object
+      properties: &a25
+        name: &a26
+          type: string
+          minLength: 2
+          maxLength: 160
+        description: &a27
+          type: string
+          maxLength: 6000
+        website: &a28
+          type: string
+          description: Chuỗi rỗng hoặc URL HTTP/HTTPS
+          maxLength: 1000
+        contactEmail: &a29
+          type: string
+          description: Chuỗi rỗng hoặc email
+          maxLength: 254
+        phone: &a30
+          type: string
+          maxLength: 40
+      required:
+        - name
+        - description
+        - website
+        - contactEmail
+        - phone
+      additionalProperties: false
+    CompanyPatch:
+      type: object
+      properties: *a25
+      additionalProperties: false
+    Company:
+      type: object
+      properties:
+        id: *a3
+        name: *a26
+        description: *a27
+        website: *a28
+        contactEmail: *a29
+        phone: *a30
+      additionalProperties: false
+    CompanyPublic:
+      type: object
+      properties:
+        id: *a3
+        name: *a26
+        description: *a27
+        website: *a28
+        contactEmail: *a29
+        phone: *a30
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+      additionalProperties: false
+    CatalogItem:
+      type: object
+      properties:
+        id: *a3
+        code: *a1
+        nameVi: *a1
+        nameEn: *a1
+      additionalProperties: false
+    Catalogs:
+      type: object
+      properties:
+        cities:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogItem"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogItem"
+        employmentTypes:
+          type: array
+          items: *a1
+        workModes:
+          type: array
+          items: *a1
+      additionalProperties: false
+    JobInput:
+      type: object
+      properties:
+        title: &a31
+          type: string
+          maxLength: 200
+        description: &a32
+          type: string
+          maxLength: 16000
+        requirements: &a33
+          type: string
+          maxLength: 12000
+        benefits: &a34
+          type: string
+          maxLength: 8000
+        categoryId: &a35
+          anyOf:
+            - *a3
+            - type: "null"
+        cityId: &a36
+          anyOf:
+            - *a3
+            - type: "null"
+        employmentType: &a37
+          anyOf:
+            - type: string
+              enum:
+                - full_time
+                - part_time
+                - internship
+            - type: "null"
+        workMode: &a38
+          anyOf:
+            - type: string
+              enum:
+                - onsite
+                - hybrid
+                - remote
+            - type: "null"
+        requiredExperience: &a39
+          type: integer
+          minimum: 0
+          maximum: 50
+        salaryMin: &a40
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        salaryMax: &a41
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        address: &a42
+          type: string
+          maxLength: 500
+        lat: &a43
+          anyOf:
+            - type: number
+              minimum: -90
+              maximum: 90
+            - type: "null"
+        lng: &a44
+          anyOf:
+            - type: number
+              minimum: -180
+              maximum: 180
+            - type: "null"
+        deadline: &a45
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+      additionalProperties: false
+    JobPatch:
+      type: object
+      properties:
+        title: *a31
+        description: *a32
+        requirements: *a33
+        benefits: *a34
+        categoryId: *a35
+        cityId: *a36
+        employmentType: *a37
+        workMode: *a38
+        requiredExperience: *a39
+        salaryMin: *a40
+        salaryMax: *a41
+        address: *a42
+        lat: *a43
+        lng: *a44
+        deadline: *a45
+      additionalProperties: false
+    Job:
+      type: object
+      properties:
+        id: *a3
+        title: *a31
+        description: *a32
+        requirements: *a33
+        benefits: *a34
+        categoryId: *a35
+        cityId: *a36
+        employmentType: *a37
+        workMode: *a38
+        requiredExperience: *a39
+        salaryMin: *a40
+        salaryMax: *a41
+        address: *a42
+        lat: *a43
+        lng: *a44
+        deadline: *a45
+        status: *a22
+        dueAt:
+          anyOf:
+            - *a24
+            - type: "null"
+        hidden:
+          type: boolean
+        publishedAt:
+          anyOf:
+            - *a24
+            - type: "null"
+        createdAt: *a24
+        updatedAt: *a24
+        company:
+          type: object
+          properties:
+            id: *a3
+            name: *a1
+            description: *a1
+            website: *a1
+            contactEmail: *a1
+          additionalProperties: false
+        canApply:
+          type: boolean
+        distanceKm:
+          type: number
+        hiddenReason: *a1
+        applicationCount: &a48
+          type: integer
+        ownerId: *a3
+        savedAt: *a24
+      additionalProperties: false
+    CV:
+      type: object
+      properties:
+        id: *a3
+        originalName: *a1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        archived:
+          type: boolean
+        createdAt: *a24
+      additionalProperties: false
+    ApplicationInput:
+      type: object
+      properties:
+        cvId: *a3
+        coverLetter:
+          type: string
+          maxLength: 6000
+          default: ""
+      required:
+        - cvId
+      additionalProperties: false
+    CandidateSnapshot:
+      type: object
+      description: Bản chụp user+profile lúc nộp, bất biến. Snapshot cũ không có skills hiển thị là chưa cung cấp; không điền
+        từ hồ sơ hiện tại.
+      properties:
+        id: *a3
+        name: *a1
+        email: *a1
+        role: *a23
+        phone: *a1
+        bio: *a1
+        education: *a1
+        experience: *a1
+        skills: *a46
+    ApplicationEvent:
+      type: object
+      properties:
+        id: *a3
+        fromStatus:
+          anyOf:
+            - *a47
+            - type: "null"
+        toStatus: *a47
+        note: *a1
+        createdAt: *a24
+        actorRole: *a23
+      additionalProperties: false
+    Application:
+      type: object
+      properties:
+        id: *a3
+        jobId: *a3
+        status: *a47
+        createdAt: *a24
+        updatedAt: *a24
+        jobSnapshot:
+          $ref: "#/components/schemas/Job"
+        cvId: *a3
+        coverLetter: *a1
+        candidateSnapshot:
+          $ref: "#/components/schemas/CandidateSnapshot"
+        candidateId: *a3
+        cv:
+          anyOf:
+            - $ref: "#/components/schemas/CV"
+            - type: "null"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApplicationEvent"
+      additionalProperties: false
+    WithdrawnApplication:
+      type: object
+      properties:
+        id: *a3
+        jobId: *a3
+        status:
+          type: string
+          const: withdrawn
+        createdAt: *a24
+        updatedAt: *a24
+        jobTitle: *a1
+        companyName: *a1
+      required:
+        - id
+        - jobId
+        - status
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      description: Metadata lịch sử; jobTitle/companyName lấy từ tin/công ty hiện tại, không phải snapshot. Tuyệt đối không
+        contact/CV/candidateId/snapshot/coverLetter/events.
+    ApplicationStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - reviewing
+            - interview_invited
+            - accepted
+            - rejected
+        expectedStatus: *a47
+        note:
+          type: string
+          maxLength: 3000
+          default: ""
+      required:
+        - status
+        - expectedStatus
+      additionalProperties: false
+    Withdraw:
+      type: object
+      properties:
+        expectedStatus: *a47
+      required:
+        - expectedStatus
+      additionalProperties: false
+    JobStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - published
+            - closed
+        expectedStatus: *a22
+      required:
+        - status
+      additionalProperties: false
+    Archive:
+      type: object
+      properties:
+        archived:
+          type: boolean
+          default: true
+      additionalProperties: false
+    ReportInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 2
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 3000
+          default: ""
+      required:
+        - reason
+      additionalProperties: false
+    Report:
+      type: object
+      properties:
+        id: *a3
+        jobId: *a3
+        jobTitle: *a1
+        reporterId: *a3
+        reporterName: *a1
+        reason: *a1
+        description: *a1
+        status:
+          type: string
+          enum:
+            - pending
+            - dismissed
+            - job_hidden
+        resolutionNote: *a1
+        createdAt: *a24
+        handledAt:
+          anyOf:
+            - *a24
+            - type: "null"
+      additionalProperties: false
+    ReportAction:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - dismiss
+            - hide_job
+        note:
+          type: string
+          maxLength: 3000
+          default: ""
+      required:
+        - action
+      additionalProperties: false
+    Moderation:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 3000
+          default: ""
+      required:
+        - hidden
+      additionalProperties: false
+    UserStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - active
+            - blocked
+        reason:
+          type: string
+          maxLength: 3000
+          default: ""
+      required:
+        - status
+      additionalProperties: false
+    AdminUser:
+      type: object
+      properties:
+        id: *a3
+        name: *a1
+        email: *a1
+        role: *a23
+        status:
+          type: string
+          enum:
+            - active
+            - blocked
+        createdAt: *a24
+      additionalProperties: false
+    PageMeta:
+      type: object
+      properties:
+        page: *a48
+        pageSize: *a48
+        total: *a48
+        totalPages: *a48
+      additionalProperties: false
+    MapMeta:
+      type: object
+      properties:
+        totalMappable: *a48
+        truncated:
+          type: boolean
+        limit:
+          type: integer
+          const: 200
+      additionalProperties: false
+    Stats:
+      type: object
+      properties:
+        users: *a48
+        candidates: *a48
+        employers: *a48
+        jobs: *a48
+        activeJobs: *a48
+        applications: *a48
+        pendingReports: *a48
+      additionalProperties: false
+    SavedUnavailable:
+      type: object
+      properties:
+        id: *a3
+        unavailable:
+          type: boolean
+          const: true
+        status: *a22
+        canApply:
+          type: boolean
+          const: false
+        savedAt: *a24
+      additionalProperties: false
+  responses:
+    Error400:
+      description: JSON sai cú pháp (INVALID_JSON)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error401:
+      description: AUTH_REQUIRED hoặc INVALID_CREDENTIALS
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error403:
+      description: FORBIDDEN, CSRF_INVALID hoặc ADMIN_PROTECTED
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error404:
+      description: NOT_FOUND hoặc FILE_UNAVAILABLE; che tài nguyên ngoài quyền
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error409:
+      description: ALREADY_APPLIED, ALREADY_EXISTS, STATUS_CONFLICT, INVALID_TRANSITION, JOB_NOT_ACTIVE, JOB_CLOSED,
+        CV_ARCHIVED, CV_QUOTA_EXCEEDED, REPORT_HANDLED
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error413:
+      description: REQUEST_TOO_LARGE cho JSON >128KiB
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error422:
+      description: VALIDATION_ERROR, INVALID_PASSWORD, COMPANY_REQUIRED, COMPANY_INCOMPLETE, FILE_REQUIRED, INVALID_PDF,
+        FILE_TOO_LARGE, INVALID_UPLOAD
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error429:
+      description: RATE_LIMITED
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error500:
+      description: INTERNAL_ERROR
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

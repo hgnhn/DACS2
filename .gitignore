@@ -1,0 +1,14 @@
+node_modules/
+client/dist/
+.env
+.env.*.local
+.local/
+server/storage/
+storage/
+backups/
+coverage/
+test-results/
+playwright-report/
+*.log
+*.dump
+.DS_Store

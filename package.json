@@ -1,0 +1,38 @@
+{
+  "name": "dacs2-recruitment",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "test": "npm run test --workspaces --if-present && node --test tests/contracts.test.mjs",
+    "format": "prettier --write client/src server/src server/tests server/scripts docs *.json *.md playwright.config.js tests",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "db:setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 setup",
+    "db:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 start",
+    "db:stop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 stop",
+    "db:status": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 status",
+    "db:migrate": "npm run migrate -w server",
+    "db:seed": "npm run seed -w server",
+    "db:seed:performance": "npm run seed:performance -w server",
+    "db:audit-cv": "npm run audit:cv -w server",
+    "backup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/backup.ps1",
+    "restore": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/restore.ps1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "concurrently": "^9.2.1",
+    "prettier": "^3.9.9",
+    "yaml": "^2.8.2"
+  }
+}
