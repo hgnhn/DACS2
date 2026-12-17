@@ -13,6 +13,7 @@ import {
 import { eligible, suggest, hasInputs } from './recommendations.js';
 import { verified, company, limiter, demo } from './identity.js';
 import { activeJob, visible } from './matching.js';
+import { searchConcept, skillPattern } from './skillConcepts.js';
 import { openCase } from './governance.js';
 
 const money = z.number().int().min(0).max(1000000000).nullable().optional();
@@ -38,7 +39,18 @@ const preferences = z
   );
 const unblocked = `NOT EXISTS(SELECT FROM blocked_companies b WHERE b.user_id=p.user_id AND b.company_id=$1)`;
 const listed = `FROM talent_listings l JOIN users cu ON l.user_id=cu.id JOIN candidate_profiles p ON cu.id=p.user_id JOIN cities city ON city.id=l.city_id`;
-const card = `l.id,city.name_vi city,ARRAY(SELECT skill FROM unnest(p.skills) skill WHERE skill !~ '(@|https?://|[0-9][ .0-9+-]{7,})') skills,p.preferences-ARRAY['lat','lng']::text[] preferences,(SELECT count(*)::int FROM certificates WHERE user_id=p.user_id) certificates,(SELECT count(*)::int FROM certificates WHERE user_id=p.user_id AND status='verified' AND (expires IS NULL OR expires>=CURRENT_DATE)) verified_count`;
+// Search only skills that are safe to display on the anonymous card.
+// $15 and $16 are token patterns built from the shared dictionary, never from user input.
+const publicSkills = `CROSS JOIN LATERAL (
+ SELECT coalesce(array_agg(skill ORDER BY pos), '{}'::text[]) skills,
+   bool_or(CASE WHEN $3::text='' THEN false
+                WHEN $15::text IS NULL THEN strpos(unaccent(lower(skill)),unaccent(lower($3)))>0
+                ELSE unaccent(lower(skill)) ~ $15 END) direct,
+   array_agg(skill ORDER BY pos) FILTER (WHERE unaccent(lower(skill)) ~ $16::text) related
+ FROM unnest(p.skills) WITH ORDINALITY AS entry(skill,pos)
+ WHERE skill !~* '(@|https?://|[0-9][ .0-9+-]{7,})'
+) evidence`;
+const card = `l.id,city.name_vi city,evidence.skills,p.preferences-ARRAY['lat','lng']::text[] preferences,(SELECT count(*)::int FROM certificates WHERE user_id=p.user_id) certificates,(SELECT count(*)::int FROM certificates WHERE user_id=p.user_id AND status='verified' AND (expires IS NULL OR expires>=CURRENT_DATE)) verified_count`;
 export function talentRoutes(api, { pool, mustRole, success, lockActor, mustAuth, apply }) {
   const candidate = mustRole('candidate'),
     employer = mustRole('employer');
@@ -222,10 +234,14 @@ export function talentRoutes(api, { pool, mustRole, success, lockActor, mustAuth
       }),
       req.query,
     );
+    const concept = searchConcept(q.q, 'talents');
+    const related = concept?.related.flatMap((group) => group.aliases);
     const rows = await pool.query(
-      `SELECT ${card},m.public_details match ${listed} LEFT JOIN match_results m ON m.user_id=p.user_id AND m.job_id=$2
+      `SELECT ${card},m.public_details match,
+        CASE WHEN NOT evidence.direct THEN evidence.related END AS "relatedSkills"
+      ${listed} ${publicSkills} LEFT JOIN match_results m ON m.user_id=p.user_id AND m.job_id=$2
  WHERE ${visible} AND ${unblocked} AND ($2::uuid IS NULL OR (m.public_details->>'score')::int>=50)
- AND strpos(unaccent(lower(array_to_string(p.skills,','))),unaccent(lower($3)))>0
+ AND ($3::text='' OR evidence.direct OR evidence.related IS NOT NULL)
  AND ($4::uuid IS NULL OR p.preferences->'cities' ? $4::text)
  AND ($5::int IS NULL OR (p.preferences->>'years')::int>=$5)
  AND ($6::int IS NULL OR (p.preferences->>'min')::int<=$6)
@@ -234,7 +250,8 @@ export function talentRoutes(api, { pool, mustRole, success, lockActor, mustAuth
  AND ($9::text IS NULL OR EXISTS(SELECT FROM certificates WHERE user_id=p.user_id AND ($9='yes' OR status='verified' AND (expires IS NULL OR expires>=CURRENT_DATE))))
  AND ($10::text IS NULL OR p.preferences->'fields' ? $10)
  AND ($11::float IS NULL OR (m.public_details->>'km')::float<=$11)
- ORDER BY (l.id=$14::uuid) DESC,(m.public_details->>'score')::int DESC,l.updated_at DESC,l.id LIMIT $12 OFFSET $13`,
+ ORDER BY (l.id=$14::uuid) DESC,coalesce(evidence.direct,false) DESC,
+ (m.public_details->>'score')::int DESC,l.updated_at DESC,l.id LIMIT $12 OFFSET $13`,
       [
         c.id,
         id,
@@ -250,6 +267,8 @@ export function talentRoutes(api, { pool, mustRole, success, lockActor, mustAuth
         page.pageSize,
         (page.page - 1) * page.pageSize,
         id && req.query.listingId ? validId(req.query.listingId) : null,
+        concept ? skillPattern(concept.aliases) : null,
+        related?.length ? skillPattern(related) : null,
       ],
     );
     success(res, rows.rows);

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parse, uuid, fail } from './domain.js';
-import { searchConcept } from './skillConcepts.js';
+import { searchConcept, skillPattern } from './skillConcepts.js';
 const number = (min, max) => z.coerce.number().finite().min(min).max(max).optional();
 export function searchInput(query) {
   const value = parse(
@@ -47,15 +47,6 @@ export function searchInput(query) {
   return value;
 }
 export const escapeLike = (value) => value.replace(/[\\%_]/g, '\\$&');
-
-// Only normalized dictionary entries reach this regex. Match "front-end"
-// and "front end", while keeping "java" separate from "javascript".
-function skillPattern(aliases) {
-  const terms = aliases.map((term) =>
-    term.replaceAll('+', '\\+').replaceAll(' ', '[[:space:].-]+'),
-  );
-  return '(^|[^a-z0-9+#])(' + terms.join('|') + ')([^a-z0-9+#]|$)';
-}
 
 function keywordSearch(q, bind) {
   const fields =

@@ -462,6 +462,74 @@ describe.skipIf(!url)('Marketplace integration', () => {
     expect((await write(dn, path, { action: 'approve', note: 'Test' }, 'patch')).status).toBe(409);
     expect((await e.get(prefix + '/employer/talents')).status).toBe(200);
   });
+  it('finds related public skills for a role before pagination and respects privacy', async ({
+    onTestFinished,
+  }) => {
+    const category = randomUUID();
+    const ids = [];
+    onTestFinished(async () => {
+      await db.query("UPDATE talent_listings SET status='paused' WHERE user_id=ANY($1::uuid[])", [
+        ids,
+      ]);
+    });
+    const add = async (skills, status = 'active') => {
+      const {
+        rows: [user],
+      } = await db.query(
+        `INSERT INTO users(email,name,role,password_hash,verified_at)
+        SELECT $1,'Test','candidate',password_hash,now() FROM users WHERE id=$2 RETURNING id`,
+        [run + 'talent' + ids.length + '@test.local', c.uid],
+      );
+      ids.push(user.id);
+      await db.query(
+        'INSERT INTO candidate_profiles(user_id,skills,preferences) VALUES($1,$2,$3)',
+        [user.id, skills, { fields: [category], cities: [city], years: 2 }],
+      );
+      const {
+        rows: [card],
+      } = await db.query(
+        `INSERT INTO talent_listings(user_id,city_id,status,expires_at) VALUES($1,$2,$3,now()+interval '1 day') RETURNING id`,
+        [user.id, city, status],
+      );
+      return card.id;
+    };
+    const exact = await add(['Front-end']);
+    const html = await add(['HTML']);
+    const css = await add(['CSS3']);
+    const react = await add(['React.js', 'Giao tiếp', 'HTML5']);
+    await add([
+      'Java',
+      'XHTML',
+      'Frontend@example.org',
+      'HTTPS://test.dev/react',
+      'CSS 0901234567',
+    ]);
+    await add(['Frontend'], 'paused');
+    await add(['HTML'], 'hidden');
+    await add(['React']);
+    await db.query(
+      'INSERT INTO blocked_companies(user_id,company_id) SELECT $1,id FROM companies WHERE owner_id=$2',
+      [ids.at(-1), e.uid],
+    );
+    const find = async (params = {}) => {
+      const response = await e
+        .get(prefix + '/employer/talents')
+        .query({ category, cityId: city, q: ' fRoNtEnD ', ...params });
+      expect(response.status).toBe(200);
+      return response.body.data;
+    };
+    const rows = await find();
+    expect(rows.map((row) => row.id).sort()).toEqual([exact, html, css, react].sort());
+    expect(rows[0]).toMatchObject({ id: exact, relatedSkills: null });
+    expect(rows.find((row) => row.id === react).relatedSkills).toEqual(['React.js', 'HTML5']);
+    expect((await find({ pageSize: 1, page: 2 }))[0].id).toBe(rows[1].id);
+    expect((await find({ q: 'HTML' })).map((row) => row.id).sort()).toEqual([html, react].sort());
+    expect((await find({ q: 'giao tiep' })).map((row) => row.id)).toEqual([react]);
+    expect(await find({ q: 'example.org' })).toEqual([]);
+    expect(await find({ q: 'Senior Frontend' })).toEqual([]);
+    expect(await find({ years: 3 })).toEqual([]);
+    expect(await find({ cityId: randomUUID() })).toEqual([]);
+  });
   it('publishes only current company images and hides recruiter identity on removal', async () => {
     const company = await get(e, '/employer/company');
     const profile = '/companies/' + company.id;
@@ -610,6 +678,15 @@ describe.skipIf(!url)('Marketplace integration', () => {
     const result = (await get(e, '/employer/jobs/' + job.id + '/matches')).find(
       (x) => x.id === listing.id,
     );
+    const filtered = await get(
+      e,
+      '/employer/jobs/' + job.id + '/matches?q=tuoi%20cay&listingId=' + listing.id,
+    );
+    expect(filtered[0]).toMatchObject({
+      id: listing.id,
+      relatedSkills: ['Làm vườn'],
+      match: result.match,
+    });
     if (process.env.TEST_E5) expect(result.match.engine).toBe('e5');
     expect(result.match.score).toBeGreaterThanOrEqual(85);
     // The daily cap means the test listing may be in a digest. Follow a real individual alert.

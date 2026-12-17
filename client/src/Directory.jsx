@@ -76,9 +76,10 @@ function TalentDirectory({ selected, listingId }) {
                   ))}
               </Input>
               <Input
-                label={l('Tìm kỹ năng', 'Search skills')}
+                label={l('Kỹ năng hoặc vị trí', 'Skill or role')}
                 name="q"
-                placeholder={l('Ví dụ: chăm sóc cây', 'e.g. gardening')}
+                maxLength={60}
+                placeholder={l('Frontend, làm vườn…', 'Frontend, gardening…')}
               />
               <City />
               <Input label={l('Ngành nghề', 'Industry')} name="category">
@@ -165,7 +166,18 @@ function TalentDirectory({ selected, listingId }) {
                   {l('chứng chỉ đã xác minh, còn hạn', 'verified valid certificates')}
                 </p>
               )}
-              <p>{x.skills.join(' · ')}</p>
+              {x.relatedSkills?.length > 0 && (
+                <span className="job-related-term">
+                  {l(
+                    `Liên quan đến “${filter.q.trim()}” qua `,
+                    `Related to “${filter.q.trim()}” via `,
+                  )}
+                  <strong>{x.relatedSkills.join(', ')}</strong>
+                </span>
+              )}
+              {x.skills.length > (x.relatedSkills?.length ?? 0) && (
+                <p>{x.skills.filter((skill) => !x.relatedSkills?.includes(skill)).join(' · ')}</p>
+              )}
               <p>
                 {x.preferences.years != null &&
                   x.preferences.years + l(' năm kinh nghiệm · ', ' years of experience · ')}

@@ -78,15 +78,27 @@ export function relationWeight(from, to) {
 
 // Only expand a complete known phrase. Extra qualifiers in a search such
 // as "Senior Frontend" must not silently disappear.
-export function searchConcept(query) {
+export function searchConcept(query, target = 'jobs') {
   if (!/^[\p{L}\p{M}\d .+#-]+$/u.test(query)) return null;
   const term = clean(query);
   const id = concepts.findIndex((aliases) => aliases.includes(term));
   if (id < 0) return null;
   return {
     aliases: concepts[id],
-    related: concepts.flatMap((aliases, other) =>
-      id !== other && relationWeight(id, other) > 0 ? [{ aliases, label: groups[other][0] }] : [],
-    ),
+    related: concepts.flatMap((aliases, other) => {
+      // In both directions the evidence is a candidate skill and the
+      // requirement is a job role. Only the side being searched changes.
+      const weight = target === 'talents' ? relationWeight(other, id) : relationWeight(id, other);
+      return id !== other && weight > 0 ? [{ aliases, label: groups[other][0] }] : [];
+    }),
   };
+}
+
+// Only normalized dictionary entries reach this regex. Match "front-end"
+// and "front end", while keeping "java" separate from "javascript".
+export function skillPattern(aliases) {
+  const terms = aliases.map((term) =>
+    term.replaceAll('+', '\\+').replaceAll(' ', '[[:space:].-]+'),
+  );
+  return '(^|[^a-z0-9+#])(' + terms.join('|') + ')([^a-z0-9+#]|$)';
 }

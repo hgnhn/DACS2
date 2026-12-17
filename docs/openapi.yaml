@@ -5018,8 +5018,10 @@ paths:
             default: 20
         - name: q
           in: query
+          description: Tìm theo kỹ năng công khai hoặc vị trí. Ưu tiên khớp trực tiếp. Hồ sơ khớp gián tiếp trả về các kỹ năng liên quan trong relatedSkills.
           schema:
             type: string
+            maxLength: 60
         - name: cityId
           in: query
           schema:
@@ -5121,8 +5123,10 @@ paths:
             default: 20
         - name: q
           in: query
+          description: Tìm theo kỹ năng công khai hoặc vị trí. Ưu tiên khớp trực tiếp. Hồ sơ khớp gián tiếp trả về các kỹ năng liên quan trong relatedSkills.
           schema:
             type: string
+            maxLength: 60
         - name: cityId
           in: query
           schema:

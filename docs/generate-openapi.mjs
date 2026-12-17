@@ -189,7 +189,7 @@ for(const [method,path,summary,body,status] of v2){
  if(path.endsWith('download'))op.parameters.push({...query('format',enumeration(['pdf','docx','txt'])),required:true},query('cvId',uuid),query('template',enumeration(['basic','professional','student'])),query('photo',enumeration(['0','1'])));
  }
  if(path.endsWith('{certificateId}')||path.endsWith('/evidence'))op.responses[200]={description:'Tài liệu riêng tư',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}};
- if(path.endsWith('/matches')||path==='/employer/talents')op.parameters.push(...pages,query('q',string),query('cityId',uuid),query('category',uuid),query('salary',integer),query('years',integer),query('type',string),query('available',date),query('km',integer),query('cert',enumeration(['yes','verified'])));
+ if(path.endsWith('/matches')||path==='/employer/talents')op.parameters.push(...pages,query('q',text(60),'Tìm theo kỹ năng công khai hoặc vị trí. Ưu tiên khớp trực tiếp. Hồ sơ khớp gián tiếp trả về các kỹ năng liên quan trong relatedSkills.'),query('cityId',uuid),query('category',uuid),query('salary',integer),query('years',integer),query('type',string),query('available',date),query('km',integer),query('cert',enumeration(['yes','verified'])));
  if(path==='/me/invitations/{id}')op.responses[201]={description:'Đã nhận lời và tạo đơn',content:{'application/json':{schema:object({data:ref('Application')})}}};
  if(path==='/admin/moderation-cases')op.parameters.push(query('closed',string),query('offset',integer));
 }

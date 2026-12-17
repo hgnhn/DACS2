@@ -326,6 +326,43 @@ sequenceDiagram
     Note over UI,API: GPS không ghi URL client/log; manual point có thể lưu URL
 ```
 
+## Tìm việc và tìm ứng viên theo kỹ năng
+
+Hai ca sử dụng dùng chung [từ điển kỹ năng](../server/src/skillConcepts.js). Quan hệ đi từ kỹ năng ứng viên đến yêu cầu công việc. Khi nhà tuyển dụng nhập vị trí, hệ thống tra ngược quan hệ này. Mỗi truy vấn chỉ mở rộng một bước với cụm từ đã biết. Các cụm khác vẫn được tìm theo chuỗi con, không phân biệt chữ hoa, chữ thường hay dấu tiếng Việt.
+
+| Ca sử dụng | Từ khóa | Kết quả |
+| --- | --- | --- |
+| Tìm việc | HTML | Tin nêu HTML hoặc HTML5 được ưu tiên trước tin liên quan đến Frontend. Danh sách và bản đồ dùng cùng bộ lọc. |
+| Tìm ứng viên | Frontend | Hồ sơ có Frontend hoặc Front-end đứng trước hồ sơ có HTML, CSS, React, Vue hay JavaScript. Chỉ cần một kỹ năng liên quan. |
+| Tìm ứng viên | HTML | Hồ sơ chỉ ghi Frontend chưa đủ căn cứ để kết luận ứng viên biết HTML. |
+
+### Luồng tìm ứng viên ẩn danh
+
+1. Nhà tuyển dụng đã xác minh và có công ty nhập kỹ năng hoặc vị trí. Họ có thể chọn thêm một tin tuyển dụng đang hoạt động của công ty.
+2. API kiểm tra quyền truy cập. Chỉ hồ sơ chờ việc còn hạn, đang công khai, thuộc tài khoản hoạt động đã xác minh và không chặn công ty mới đủ điều kiện. Nếu đã chọn tin, hồ sơ còn phải đạt điểm công khai từ 50/100 cho tin đó.
+3. API đối chiếu từng kỹ năng được phép hiển thị, loại mục chứa thông tin liên hệ trước khi tìm. Bộ lọc từ khóa không đọc CV riêng tư, họ tên hay thông tin liên hệ. Các điều kiện khác như địa bàn và kinh nghiệm vẫn áp dụng đồng thời.
+4. Hệ thống ưu tiên hồ sơ được mở từ thông báo nếu còn hợp lệ, rồi đến hồ sơ khớp trực tiếp, điểm ghép tin và thời gian cập nhật trước khi phân trang. Nếu chỉ khớp gián tiếp, giao diện giải thích bằng các kỹ năng trong `relatedSkills`. Khi không còn hồ sơ phù hợp, giao diện hiển thị danh sách trống.
+
+```mermaid
+sequenceDiagram
+    actor E as Nhà tuyển dụng
+    participant UI as Tìm ứng viên
+    participant API as API tuyển dụng
+    participant D as Từ điển kỹ năng
+    participant DB as PostgreSQL
+    E->>UI: Nhập Frontend và chọn bộ lọc
+    UI->>API: Gửi từ khóa và mã tin nếu có
+    API->>API: Kiểm tra quyền và phạm vi tin
+    API->>D: Tra kỹ năng cho vị trí Frontend
+    D-->>API: Tên tương đương và nhóm kỹ năng liên quan
+    API->>DB: Lọc hồ sơ công khai, xếp hạng và phân trang
+    DB-->>API: Thẻ ẩn danh và kỹ năng khớp
+    API-->>UI: Trả kết quả kèm lý do
+    UI-->>E: Hiển thị kỹ năng liên quan như HTML, CSS và React
+```
+
+Truy vấn sử dụng `candidate_profiles.skills`, `talent_listings` và `blocked_companies` hiện có. Khi lọc theo tin, API đọc thêm `match_results.public_details`. Danh sách kỹ năng liên quan chỉ được tính lúc tìm kiếm. Thay đổi này giữ nguyên lược đồ dữ liệu, ERD và điểm ghép tin đã lưu.
+
 ## Hồ sơ kỹ năng và xem CV trong ứng dụng
 
 Migration `002_profile_skills.sql` bổ sung `candidate_profiles.skills text[] NOT NULL DEFAULT '{}'`. Đây là danh sách có thứ tự, tối đa 10 phần tử; từng kỹ năng tối đa 40 ký tự, không rỗng. API dùng Zod và module chung `shared/skills.js` để chuẩn hóa NFC, khoảng trắng và bỏ trùng không phân biệt hoa/thường. Dấu và ký hiệu trong C++, C#, .NET được giữ nguyên. Không thêm bảng danh mục hoặc suy ra kỹ năng từ PDF.

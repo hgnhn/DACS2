@@ -131,6 +131,43 @@ test('Paid job invites an anonymous gardener who shares a generated CV', async (
     await e.context.close();
   }
 });
+test('Frontend talent search explains matching public skills on anonymous profiles', async ({
+  page,
+  browser,
+}) => {
+  const c = await account(browser, 'candidate', 'public-skills');
+  const cr = c.context.request;
+  try {
+    const catalog = (await (await cr.get('/api/v1/catalogs')).json()).data;
+    const city = catalog.cities.find((x) => x.code === 'DN');
+    await mutate(cr, 'PATCH', '/me/profile', {
+      skills: ['HTML', 'CSS', 'React', 'SQL'],
+      phone: randomMobile(),
+    });
+    const listing = await mutate(cr, 'PUT', '/me/talent-listing', {
+      status: 'active',
+      preferences: { cities: [city.id], types: ['full_time'], years: 2 },
+    });
+    await loginUI(page, 'employer@demo.local');
+    await page.goto('/employer/talents');
+    const input = page.getByLabel('Kỹ năng hoặc vị trí');
+    await input.fill('Frontend');
+    await page.getByRole('button', { name: 'Lọc ứng viên' }).click();
+    const card = page.locator('#match-' + listing.id);
+    await expect(card.locator('.job-related-term')).toHaveText(
+      'Liên quan đến “Frontend” qua HTML, CSS, React',
+    );
+    await expect(card).toContainText('SQL');
+    await expect(card).not.toContainText(c.email);
+    await input.fill('HTML');
+    await input.press('Enter');
+    await expect(card).toContainText('HTML · CSS · React · SQL');
+    await expect(card.locator('.job-related-term')).toHaveCount(0);
+    await mutate(cr, 'PATCH', '/me/talent-listing/status', { status: 'paused' });
+  } finally {
+    await c.context.close();
+  }
+});
 test('JobRadius marketplace layouts and privacy', async ({ page }, info) => {
   await page.route('https://tile.openstreetmap.org/**', (r) => r.abort());
   for (const [email, route, title] of [
