@@ -1,3 +1,4 @@
+import { sectionLimits, validPhone } from '../../shared/resume.js';
 import { z } from 'zod';
 import {
   MAX_SKILLS,
@@ -29,10 +30,28 @@ export const schemas = {
   profile: z
     .object({
       name: text(120).min(2).optional(),
-      phone: text(40).optional(),
+      phone: text(40).refine(validPhone).optional(),
+      ...Object.fromEntries(
+        Object.entries(sectionLimits).map(([key, max]) => [key, text(max).optional()]),
+      ),
       bio: text(3000).optional(),
       education: text(6000).optional(),
       experience: text(6000).optional(),
+      template: z.enum(['basic', 'professional', 'student']).optional(),
+      history: z
+        .array(
+          z
+            .object({
+              kind: z.enum(['experience', 'education']),
+              title: text(120).min(1),
+              organization: text(120),
+              period: text(120),
+              description: text(500),
+            })
+            .strict(),
+        )
+        .max(20)
+        .optional(),
       skills: z
         .array(z.string().transform(normalizeSkill).pipe(z.string().min(1).max(MAX_SKILL_LENGTH)))
         .max(MAX_SKILLS)
@@ -55,7 +74,24 @@ export const schemas = {
       phone: text(40),
     })
     .strict(),
-  application: z.object({ cvId: uuid, coverLetter: text(6000).default('') }).strict(),
+  application: z
+    .object({
+      cvId: uuid.nullable().optional(),
+      reviewedCvId: uuid.optional(),
+      profileRevision: z.string().length(64).optional(),
+      contact: z
+        .object({ name: text(120).min(2), phone: text(40).refine(validPhone) })
+        .strict()
+        .optional(),
+      responses: z
+        .array(z.object({ question: text(240).min(1), answer: text(1500).min(1) }).strict())
+        .max(5)
+        .default([]),
+      expectedSource: uuid.nullable().optional(),
+      certificateIds: z.array(uuid).max(20).default([]),
+      coverLetter: text(6000).default(''),
+    })
+    .strict(),
   withdraw: z
     .object({
       expectedStatus: z.enum([
@@ -110,6 +146,9 @@ export const jobSchema = z
     employmentType: nullable(z.enum(['full_time', 'part_time', 'internship'])),
     workMode: nullable(z.enum(['onsite', 'hybrid', 'remote'])),
     requiredExperience: z.number().int().min(0).max(50).optional(),
+    questions: z.array(text(240).min(1)).max(5).optional(),
+    requiredSkills: z.array(text(40).min(1)).max(20).optional(),
+    requiredCertificate: text(160).optional(),
     salaryMin: nullable(z.number().int().min(0).max(1000000000)),
     salaryMax: nullable(z.number().int().min(0).max(1000000000)),
     address: text(500).optional(),
@@ -152,10 +191,12 @@ export const transitionGraph = {
   submitted: ['reviewing', 'rejected', 'withdrawn'],
   reviewing: ['interview_invited', 'accepted', 'rejected', 'withdrawn'],
   interview_invited: ['accepted', 'rejected', 'withdrawn'],
-  accepted: [],
+  accepted: ['hired'],
+  hired: [],
   rejected: [],
   withdrawn: [],
 };
+// Bài 8 · Kiểm tra bản người dùng đang xem có cũ không, sau đó mới xét bước chuyển có hợp lệ không.
 export function checkTransition(current, next, expected) {
   if (current !== expected)
     fail(409, 'STATUS_CONFLICT', 'The status changed; reload the application');
@@ -209,6 +250,9 @@ export const jobColumns = {
   employmentType: 'employment_type',
   workMode: 'work_mode',
   requiredExperience: 'required_experience',
+  questions: 'questions',
+  requiredSkills: 'required_skills',
+  requiredCertificate: 'required_certificate',
   salaryMin: 'salary_min',
   salaryMax: 'salary_max',
   address: 'address',
@@ -233,11 +277,20 @@ export const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role
 export const cvObject = (c) => ({
   id: c.id,
   originalName: c.original_name,
+  generated: !!c.generated,
   size: Number(c.size),
   archived: c.archived,
   createdAt: c.created_at,
 });
+// Only version identifiers go into lists, never the image bytes.
+export const companyMedia = `(SELECT jsonb_object_agg(i.kind,i.version)
+  FROM company_images i WHERE i.company_id=c.id) AS images,u.name AS recruiter_name`;
+const mediaFields = (row) => ({
+  images: row.images || {},
+  ...(row.images?.recruiter && { recruiterName: row.recruiter_name }),
+});
 export const companyObject = (c) => ({
+  ...mediaFields(c),
   id: c.id,
   name: c.name,
   description: c.description,
@@ -262,6 +315,10 @@ export function jobObject(j, management = false) {
     employmentType: j.employment_type,
     workMode: j.work_mode,
     requiredExperience: j.required_experience,
+    featured: !!j.featured,
+    questions: j.questions || [],
+    requiredSkills: j.required_skills || [],
+    requiredCertificate: j.required_certificate || '',
     salaryMin: j.salary_min == null ? null : Number(j.salary_min),
     salaryMax: j.salary_max == null ? null : Number(j.salary_max),
     address: j.address,
@@ -275,6 +332,7 @@ export function jobObject(j, management = false) {
     createdAt: j.created_at,
     updatedAt: j.updated_at,
     company: {
+      ...mediaFields(j),
       id: j.company_id,
       name: j.company_name,
       description: j.company_description,
@@ -287,7 +345,7 @@ export function jobObject(j, management = false) {
   if (management) out.hiddenReason = j.hidden_reason;
   return out;
 }
-export const jobSelect = `j.*,c.name company_name,c.description company_description,c.website company_website,c.contact_email company_contact_email,u.status owner_status`;
+export const jobSelect = `j.*,${companyMedia},c.name company_name,c.description company_description,c.website company_website,c.contact_email company_contact_email,u.status owner_status`;
 export const jobJoin = `FROM jobs j JOIN companies c ON c.id=j.company_id JOIN users u ON u.id=c.owner_id`;
 export function applicationObject(a, employer = false) {
   const out = {
@@ -299,10 +357,14 @@ export function applicationObject(a, employer = false) {
     createdAt: a.created_at,
     updatedAt: a.updated_at,
   };
-  if (employer && a.status === 'withdrawn') return out;
+  // Bài 9 · Trả sớm để cả danh sách và chi tiết phía tuyển dụng chỉ còn dữ liệu lịch sử được phép xem.
+  if (employer && (a.purged_at || ['withdrawn', 'rejected'].includes(a.status))) return out;
   return {
     ...out,
+    viewedAt: a.viewed_at,
+    downloadedAt: a.downloaded_at,
     jobSnapshot: a.job_snapshot,
+    certificates: a.certificates || [],
     cvId: a.cv_id,
     coverLetter: a.cover_letter,
     candidateSnapshot: a.candidate_snapshot,

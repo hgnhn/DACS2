@@ -1,3 +1,5 @@
+import { CompanyImages } from './CompanyImages.jsx';
+import { Checkout, CompanyCheck } from './Market.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +39,8 @@ export function EmployerCompany() {
         <ResourceState resource={resource} />
       ) : (
         <div className="company-editor">
+          <CompanyImages company={existing} />
+          {existing && <CompanyCheck company={existing} reload={resource.reload} />}
           <ActionForm
             onSubmit={(values) =>
               api('/employer/company', { method: existing ? 'PATCH' : 'POST', body: values })
@@ -135,18 +139,7 @@ export function EmployerJobs() {
                   {t('viewApplicants')}
                 </Link>
                 {job.status === 'draft' && (
-                  <MutationButton
-                    className="text-button"
-                    onClick={() =>
-                      api(`/employer/jobs/${job.id}/status`, {
-                        method: 'PATCH',
-                        body: { status: 'published', expectedStatus: 'draft' },
-                      })
-                    }
-                    onSuccess={resource.reload}
-                  >
-                    {t('publish')}
-                  </MutationButton>
+                  <Checkout id={job.id} compact reload={resource.reload} />
                 )}
                 {job.status === 'published' && (
                   <button className="text-button danger-text" onClick={() => setClosing(job)}>
@@ -186,6 +179,9 @@ const emptyJob = {
   title: '',
   description: '',
   requirements: '',
+  requiredSkills: '',
+  questions: '',
+  requiredCertificate: '',
   benefits: '',
   categoryId: '',
   cityId: '',
@@ -201,7 +197,16 @@ const emptyJob = {
 };
 const allowedFields = Object.keys(emptyJob);
 const jobFormValues = (job) =>
-  Object.fromEntries(allowedFields.map((key) => [key, job?.[key] ?? emptyJob[key]]));
+  Object.fromEntries(
+    allowedFields.map((key) => [
+      key,
+      key === 'questions'
+        ? (job?.questions || []).join('\n')
+        : key === 'requiredSkills'
+          ? job?.requiredSkills?.join(', ') || ''
+          : (job?.[key] ?? emptyJob[key]),
+    ]),
+  );
 
 export function JobEditor() {
   const { id } = useParams();
@@ -230,8 +235,14 @@ export function JobEditor() {
   const dirty = allowedFields.some(
     (key) => String(values[key] ?? '') !== String(savedValues[key] ?? ''),
   );
+  const questions = values.questions
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const validate = () => {
     const errors = {};
+    if (questions.length > 5 || questions.some((q) => q.length > 240))
+      errors.questions = 'questionLimit';
     if (
       (values.salaryMin === '') !== (values.salaryMax === '') ||
       (values.salaryMin !== '' && Number(values.salaryMin) > Number(values.salaryMax))
@@ -257,6 +268,11 @@ export function JobEditor() {
       onSubmit={async () => {
         const body = {
           ...values,
+          questions,
+          requiredSkills: values.requiredSkills
+            .split(',')
+            .map((v) => v.trim())
+            .filter(Boolean),
           categoryId: values.categoryId || null,
           cityId: values.cityId || null,
           deadline: values.deadline || null,
@@ -318,6 +334,23 @@ export function JobEditor() {
               onChange={change}
               required={published}
               error={errors.requirements}
+            />
+            <Field name="requiredSkills" value={values.requiredSkills} onChange={change} />
+            <Field
+              name="questions"
+              as="textarea"
+              label="questions"
+              hint="questionLimit"
+              rows={3}
+              value={values.questions}
+              onChange={change}
+              error={errors.questions}
+            />
+            <Field
+              name="requiredCertificate"
+              value={values.requiredCertificate}
+              maxLength={160}
+              onChange={change}
             />
             <Field
               name="benefits"
@@ -456,20 +489,7 @@ export function JobEditor() {
           <>
             <Badge status={resource.data.status} />
             {resource.data.status === 'draft' && (
-              <MutationButton
-                className="button primary"
-                disabled={dirty}
-                title={dirty ? t('saveFirst') : undefined}
-                onClick={() =>
-                  api(`/employer/jobs/${id}/status`, {
-                    method: 'PATCH',
-                    body: { status: 'published', expectedStatus: 'draft' },
-                  })
-                }
-                onSuccess={resource.reload}
-              >
-                {t('publish')}
-              </MutationButton>
+              <Checkout id={id} disabled={dirty} reload={resource.reload} />
             )}
             {resource.data.status === 'published' && (
               <button className="button danger-outline" onClick={() => setClosing(true)}>

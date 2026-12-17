@@ -234,12 +234,14 @@ export function AdminJobs() {
   );
 }
 export function AdminUsers() {
+  const [proposed, setProposed] = useState(false);
   const { resource, params, change, page } = useAdminList('/admin/users');
   const { t } = useTranslation();
   const [selected, setSelected] = useState(null);
   return (
     <Workspace role="admin">
       <PageHeader title="users" intro="adminUsersIntro" />
+      {proposed && <Notice>{t('accountProposed')}</Notice>}
       <div className="list-toolbar">
         <Field name="q" label="keyword" value={params.get('q') || ''} onChange={change} />
         <EnumSelect
@@ -312,6 +314,7 @@ export function AdminUsers() {
             }
             onSuccess={() => {
               setSelected(null);
+              setProposed(true);
               resource.reload();
             }}
           >

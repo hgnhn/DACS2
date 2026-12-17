@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { pool } from '../src/db.js';
 import { config } from '../src/config.js';
 try {
-  const records = (await pool.query('SELECT stored_name FROM cvs')).rows.map((c) => c.stored_name);
+  const records = (await pool.query('SELECT stored_name FROM cvs WHERE NOT generated')).rows.map((c) => c.stored_name);
   const files = await readdir(config.cvDirectory).catch((e) =>
     e.code === 'ENOENT' ? [] : Promise.reject(e),
   );

@@ -44,9 +44,11 @@ export function Providers({ children }) {
     };
   }, []);
   const login = async (body, register = false) => {
+    const { challenge, ...payload } = body;
     const response = await api(register ? '/auth/register' : '/auth/login', {
       method: 'POST',
-      body,
+      body: payload,
+      headers: { 'X-Challenge': challenge },
     });
     await refreshCsrf();
     const authenticated = await reloadUser();
@@ -63,6 +65,28 @@ export function Providers({ children }) {
     </AuthContext.Provider>
   );
 }
+// A route can render before its notification target arrives from the API.
+export function useNoticeFocus(prefix, ready) {
+  const { hash, key } = useLocation();
+  const id = hash.slice(1);
+  const focused = useRef();
+  useEffect(() => {
+    if (!ready || (id !== prefix && !id.startsWith(prefix + '-')) || focused.current === key)
+      return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(id) || document.getElementById(prefix);
+      if (!target) return;
+      focused.current = key;
+      const details = target.closest('details');
+      if (details) details.open = true;
+      const element = target.tagName === 'DETAILS' ? target.querySelector('summary') : target;
+      if (element.tagName !== 'SUMMARY') element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [id, key, prefix, ready]);
+}
 export function useResource(path, options = {}) {
   const [state, setState] = useState({ data: null, meta: null, loading: !!path, error: null });
   const [revision, setRevision] = useState(0);
@@ -72,11 +96,13 @@ export function useResource(path, options = {}) {
       setState({ data: null, meta: null, loading: false, error: null });
       return;
     }
+    // Bài 2 · Mỗi lần tải có bộ hủy riêng. Khi đổi đường dẫn, cleanup hủy lượt cũ để kết quả chậm không ghi đè lượt mới.
     const controller = new AbortController();
     setState((previous) => ({ ...previous, loading: true, error: null }));
     api(path, { signal: controller.signal })
       .then((result) => {
-        if (!controller.signal.aborted) setState({ ...result, loading: false, error: null });
+        if (!controller.signal.aborted)
+          setState({ ...result, resolvedPath: path, loading: false, error: null });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
@@ -96,10 +122,11 @@ export function useFormat() {
       currency: 'VND',
       maximumFractionDigits: 0,
     }).format(Number(value));
-  const date = (value) =>
+  const date = (value, includeTime = false) =>
     value && !Number.isNaN(new Date(value).getTime())
       ? new Intl.DateTimeFormat(locale, {
           dateStyle: 'medium',
+          ...(includeTime === true && { timeStyle: 'short' }),
           timeZone: 'Asia/Ho_Chi_Minh',
         }).format(new Date(value.includes?.('T') ? value : `${value}T00:00:00+07:00`))
       : t('notProvided');
@@ -240,25 +267,31 @@ export function PageHeader({ title, intro, children }) {
 }
 export function Workspace({ role, children }) {
   const { t } = useTranslation();
+  const scope = useResource(role === 'admin' ? '/me/verification' : null);
   const links =
     role === 'candidate'
       ? [
           ['/candidate/profile', 'profile'],
+          ['/candidate/opportunities', 'openWork'],
           ['/candidate/saved', 'savedJobs'],
           ['/candidate/applications', 'applications'],
         ]
       : role === 'employer'
         ? [
             ['/employer/jobs', 'manageJobs'],
+            ['/employer/talents', 'directory'],
             ['/employer/applications', 'candidates'],
             ['/employer/company', 'company'],
           ]
-        : [
-            ['/admin', 'administration'],
-            ['/admin/reports', 'reports'],
-            ['/admin/jobs', 'manageJobs'],
-            ['/admin/users', 'users'],
-          ];
+        : scope.data?.assignment?.level !== 'root'
+          ? [['/admin/operations', 'operations']]
+          : [
+              ['/admin', 'administration'],
+              ['/admin/operations', 'operations'],
+              ['/admin/reports', 'reports'],
+              ['/admin/jobs', 'manageJobs'],
+              ['/admin/users', 'users'],
+            ];
   return (
     <RequireRole role={role}>
       <div className="workspace">
@@ -519,11 +552,22 @@ export function Modal({ title, children, onClose, wide = false, className = '' }
       aria-labelledby={headingId}
       className={`${wide ? 'modal wide-modal' : 'modal'} ${className}`}
       onCancel={(event) => {
+        // Escape in a nested PDF preview must leave the application draft open.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
       onClick={(event) => {
-        if (event.target === dialog.current) onClose();
+        if (event.target !== event.currentTarget) return;
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+        if (
+          event.clientX < left ||
+          event.clientX > right ||
+          event.clientY < top ||
+          event.clientY > bottom
+        )
+          onClose();
       }}
     >
       <div className="modal-heading">
@@ -568,6 +612,25 @@ export function Pagination({ meta, onPage, label = 'page', disabled = false, com
     </nav>
   );
 }
+export const companyImageUrl = (version) => '/api/v1/company-images/' + version;
+export function CompanyLogo({ company, large = false }) {
+  const [failed, setFailed] = useState();
+  const version = company?.images?.logo;
+  return (
+    <div className={'company-monogram' + (large ? ' large' : '')} aria-hidden="true">
+      {version && failed !== version ? (
+        <img
+          src={companyImageUrl(version)}
+          loading="lazy"
+          alt=""
+          onError={() => setFailed(version)}
+        />
+      ) : (
+        company?.name?.slice(0, 1) || <Briefcase size={22} />
+      )}
+    </div>
+  );
+}
 export function JobRow({ job, onLocation, onUnsave, selected = false }) {
   const { t } = useTranslation();
   const { salary, catalog, number } = useFormat();
@@ -595,10 +658,9 @@ export function JobRow({ job, onLocation, onUnsave, selected = false }) {
     );
   return (
     <article className={`job-row ${selected ? 'selected' : ''}`}>
-      <div className="company-monogram" aria-hidden="true">
-        {job.company?.name?.slice(0, 1) || <Briefcase size={22} />}
-      </div>
+      <CompanyLogo company={job.company} />
       <div className="job-row-main">
+        {job.featured && <span className="field-hint">{t('sponsoredJob')}</span>}
         <Link className="job-title" to={`/jobs/${job.id}`}>
           {job.title}
         </Link>

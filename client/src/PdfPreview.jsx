@@ -51,7 +51,7 @@ export default function PdfPreview({ path, filename }) {
     setZoom(1);
     setImageOnly(false);
     (async () => {
-      const blob = await fetchFile(path, { signal: controller.signal });
+      const blob = await fetchFile(path, { signal: controller.signal, preview: true });
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (disposed) return;
       task = getDocument({
@@ -87,6 +87,7 @@ export default function PdfPreview({ path, filename }) {
       });
     };
     window.addEventListener('focus', check);
+    // Bài 9 · Kiểm tra lại quyền khi đang xem. Đóng bản xem không thu hồi được những byte trình duyệt đã nhận.
     const timer = window.setInterval(check, 30000);
     return () => {
       disposed = true;
@@ -150,6 +151,7 @@ export default function PdfPreview({ path, filename }) {
     });
     return () => {
       disposed = true;
+      // Bài 9 · Khi đổi trang hoặc mức thu phóng, dừng cả việc vẽ ảnh lẫn việc tạo lớp văn bản cũ.
       renderTask?.cancel();
       textTask?.cancel();
     };

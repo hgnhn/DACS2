@@ -26,8 +26,10 @@ export async function api(path, options = {}) {
   const { body, ...rest } = options;
   const method = rest.method || 'GET';
   const headers = { ...rest.headers };
+  // Bài 3 · Cookie nhận diện phiên. Khi ghi dữ liệu, máy chủ còn đối chiếu token CSRF của phiên đó.
   if (!['GET', 'HEAD'].includes(method))
     headers['X-CSRF-Token'] = csrfToken || (await (tokenRequest || refreshCsrf()));
+  // Bài 3 · Để trình duyệt tự đặt ranh giới giữa các phần của FormData khi tải CV lên.
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   let response;
@@ -70,10 +72,11 @@ export async function downloadFile(path, fallbackName = 'CV.pdf') {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export async function fetchFile(path, { signal } = {}) {
+export async function fetchFile(path, { signal, preview = false } = {}) {
   let response;
   try {
     response = await fetch(`/api/v1${path}`, {
+      headers: preview ? { 'X-CV-Preview': '1' } : {},
       credentials: 'same-origin',
       cache: 'no-store',
       signal,

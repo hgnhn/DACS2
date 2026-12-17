@@ -1,5 +1,7 @@
 # Kiến trúc và dữ liệu
 
+[Kiến trúc 2.0](jobradius-2.md) bổ sung sơ đồ nghiệp vụ và ERD của các migration 003–005. Các sơ đồ dưới đây mô tả lớp nghiệp vụ ban đầu.
+
 Danh sách ứng viên của nhà tuyển dụng dùng `jobId`, `status`, `q` và `page` trong URL. Liên kết chi tiết giữ query để nút quay lại mở đúng danh sách. Bộ chọn tin duyệt phân trang qua API tin của chính nhà tuyển dụng, đồng thời tải nhãn riêng cho tin đã chọn nếu tin nằm ngoài trang hiện tại.
 
 API danh sách nhà tuyển dụng tìm bỏ dấu theo tên và từng kỹ năng trong `candidate_snapshot`. Điều kiện sở hữu công ty áp dụng trước khi trả kết quả. Khi có từ khóa, cả truy vấn đếm lẫn truy vấn trả dữ liệu đều loại đơn đã rút để tránh lộ thông tin qua kết quả tìm kiếm.

@@ -41,6 +41,7 @@ export default function Search() {
   const navigationType = useNavigationType();
   const filterKey = searchFilterKey(params);
   const lastFilterKey = useRef(filterKey);
+  // Bài 2 · draft là nội dung đang gõ. Kết quả vẫn theo bộ lọc đã áp dụng cho đến khi người dùng xác nhận.
   const [draft, setDraft] = useState(() => read(params));
   const [point, setPoint] = useState(() => readPoint(params));
   const [gps, setGps] = useState(null);
@@ -82,6 +83,7 @@ export default function Search() {
         }
       : { radiusKm: '' }),
   };
+  // Bài 5 · Cùng một bộ lọc, nhưng bản đồ lấy các điểm của toàn vùng tìm kiếm, không chia trang như danh sách.
   const jobs = useResource(`/jobs?${queryString(request)}`);
   const mapJobs = useResource(`/jobs/map?${queryString({ ...request, page: '', pageSize: '' })}`);
   const criteria = appliedSearchCriteria(params, gps);
@@ -153,6 +155,7 @@ export default function Search() {
       setFilterError('invalidNumber');
       return;
     }
+    // Bài 5 · Chỉ đưa điểm chọn tay vào thanh địa chỉ. Điểm GPS nằm trong state và vẫn được gửi cho API tính khoảng cách.
     setGps(point?.source === 'gps' ? point : null);
     setDraft((previous) => ({ ...previous, sort }));
     setParams(

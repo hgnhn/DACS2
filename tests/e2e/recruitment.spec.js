@@ -1,6 +1,17 @@
 import { test, expect } from '@playwright/test';
+import { samplePdf } from '../fixtures/pdf-documents.mjs';
 import path from 'node:path';
-import { account, mutate, loginUI, language, visibleFilters, field } from './helpers.js';
+import {
+  verifyMobileUI,
+  randomMobile,
+  verifyCompany,
+  account,
+  mutate,
+  loginUI,
+  language,
+  visibleFilters,
+  field,
+} from './helpers.js';
 const pdf = path.resolve('tests/fixtures/sample-cv.pdf');
 const options = (info) =>
   Object.fromEntries(
@@ -21,16 +32,17 @@ test('vi/en giữ hồ sơ, PDF đã chọn, draft tin và bộ lọc', async ({
     await candidate.page
       .getByLabel('Giới thiệu bản thân', { exact: true })
       .fill('Draft tiếng Việt giữ nguyên');
-    await field(candidate.page, 'CV PDF').setInputFiles(pdf);
+    await candidate.page.getByRole('button', { name: /Dùng CV có sẵn/ }).click();
+    await field(candidate.page, 'Tệp CV').setInputFiles(pdf);
     await language(candidate.page, 'en');
     await expect(candidate.page.getByLabel('About you', { exact: true })).toHaveValue(
       'Draft tiếng Việt giữ nguyên',
     );
-    expect(await field(candidate.page, 'PDF CV').evaluate((input) => input.files[0]?.name)).toBe(
+    expect(await field(candidate.page, 'CV file').evaluate((input) => input.files[0]?.name)).toBe(
       'sample-cv.pdf',
     );
     await expect(
-      candidate.page.getByRole('heading', { name: 'Profile & CVs', exact: true }),
+      candidate.page.getByRole('heading', { name: 'Application profile', exact: true }),
     ).toBeVisible();
     await candidate.page.reload();
     await expect(candidate.page.locator('html')).toHaveAttribute('lang', 'en');
@@ -90,6 +102,7 @@ test('ba vai trò: publish, CV, apply, reviewing, withdraw riêng tư, hide và 
       contactEmail: employer.email,
       phone: '0900000000',
     });
+    await verifyCompany(browser, employer.context.request);
     await employer.page.goto('/employer/jobs/new');
     await employer.page
       .getByRole('textbox', { name: 'Chức danh tuyển dụng', exact: true })
@@ -106,6 +119,7 @@ test('ba vai trò: publish, CV, apply, reviewing, withdraw riêng tư, hide và 
     await employer.page
       .getByLabel('Hạn nộp', { exact: true })
       .fill(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
+    await field(employer.page, 'Câu hỏi cho ứng viên').fill('Bạn có thể bắt đầu khi nào?');
     const created = employer.page.waitForResponse(
       (response) =>
         response.url().endsWith('/api/v1/employer/jobs') && response.request().method() === 'POST',
@@ -116,26 +130,58 @@ test('ba vai trò: publish, CV, apply, reviewing, withdraw riêng tư, hide và 
     const job = (await jobResponse.json()).data;
     await expect(employer.page).toHaveURL(new RegExp(`/employer/jobs/${job.id}/edit`));
     const published = employer.page.waitForResponse((response) =>
-      response.url().endsWith(`/jobs/${job.id}/status`),
+      response.url().endsWith('/simulate'),
     );
     await employer.page.getByRole('button', { name: 'Đăng tin', exact: true }).click();
+    await employer.page.getByRole('button', { name: 'Tạo đơn thanh toán' }).click();
+    await employer.page.getByRole('button', { name: 'Mô phỏng thành công' }).click();
     expect((await published).status()).toBe(200);
 
     await candidate.page.goto('/candidate/profile');
-    await field(candidate.page, 'CV PDF').setInputFiles(pdf);
+    await candidate.page.getByRole('button', { name: /Dùng CV có sẵn/ }).click();
+    await field(candidate.page, 'Tệp CV').setInputFiles(pdf);
     await candidate.page.getByRole('button', { name: 'Tải CV lên', exact: true }).click();
     await expect(
       candidate.page.getByRole('heading', { name: 'sample-cv.pdf', exact: true }),
     ).toBeVisible();
     await candidate.page.goto(`/jobs/${job.id}`);
     await candidate.page.getByRole('button', { name: 'Ứng tuyển', exact: true }).click();
-    await field(candidate.page.getByRole('dialog'), 'Chọn CV').selectOption({
-      label: 'sample-cv.pdf',
+    const dialog = candidate.page.getByRole('dialog');
+    await expect(dialog).toContainText('sample-cv.pdf');
+    await expect(dialog).toContainText('Chưa thể nộp CV này');
+    await expect(dialog.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+    const original = await dialog.getByRole('radio', { checked: true }).inputValue();
+    await candidate.page.screenshot({
+      path: '.local/resume-qa/' + testInfo.project.name + '-apply.png',
     });
+    await dialog.getByRole('radio', { name: /Tải CV mới/ }).check();
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: 'alternate.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf(1, false, candidate.user),
+    });
+    await expect(dialog.getByRole('radio', { name: /alternate.pdf/ })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Tiếp tục' }).click();
+    await expect(dialog.getByRole('button', { name: 'Xem lại' })).toBeDisabled();
+    await dialog.locator('input[type=tel]').fill(randomMobile());
+    await verifyMobileUI(dialog);
+    await dialog.getByLabel(/Bạn có thể bắt đầu/).fill('Thứ hai tuần sau');
     await candidate.page
       .getByRole('dialog')
       .getByLabel('Lời nhắn ứng tuyển', { exact: true })
       .fill('Lời nhắn riêng tư E2E');
+    await dialog.getByRole('button', { name: 'Xem lại' }).click();
+    await expect(dialog).toContainText('alternate.pdf');
+    await dialog.getByRole('button', { name: 'Xem CV', exact: true }).click();
+    await expect(candidate.page.locator('.pdf-modal canvas').first()).toBeVisible();
+    await candidate.page.keyboard.press('Escape');
+    await expect(candidate.page.locator('.pdf-modal')).toHaveCount(0);
+    await expect(dialog).toContainText('Thứ hai tuần sau');
+    await candidate.page.screenshot({
+      path: '.local/resume-qa/' + testInfo.project.name + '-review.png',
+    });
+    await expect(dialog.getByRole('button', { name: 'Gửi hồ sơ', exact: true })).toBeDisabled();
+    await dialog.getByRole('checkbox', { name: /Tôi đã kiểm tra/ }).check();
     const applied = candidate.page.waitForResponse((response) =>
       response.url().endsWith(`/jobs/${job.id}/applications`),
     );
@@ -143,15 +189,27 @@ test('ba vai trò: publish, CV, apply, reviewing, withdraw riêng tư, hide và 
     const appResponse = await applied;
     expect(appResponse.status()).toBe(201);
     const application = (await appResponse.json()).data;
+    expect(application.cvId).not.toBe(original);
+    expect(
+      (await (await candidate.context.request.get('/api/v1/me/profile')).json()).data.activeCvId,
+    ).toBe(original);
     await expect(
       candidate.page.getByRole('status').filter({ hasText: 'Đã gửi hồ sơ thành công.' }),
     ).toBeVisible();
 
-    await employer.page.goto(`/employer/applications/${application.id}`);
+    await candidate.page.getByRole('link', { name: 'Xem đơn đã nộp' }).click();
+    await expect(candidate.page.getByText('Thứ hai tuần sau')).toBeVisible();
+    await employer.page.getByRole('button', { name: 'Thông báo', exact: true }).click();
+    const received = employer.page.getByRole('link', { name: /E2E candidate đã ứng tuyển/ });
+    await expect(received).toContainText(title);
+    await received.click();
+    await expect(employer.page).toHaveURL('/employer/applications/' + application.id);
+    await expect(employer.page.locator('#notification-panel')).toBeHidden();
     await expect(employer.page.getByText(candidate.email, { exact: true })).toBeVisible();
+    await expect(employer.page.getByText('Thứ hai tuần sau')).toBeVisible();
     const download = employer.page.waitForEvent('download');
     await employer.page.getByRole('button', { name: 'Tải xuống', exact: true }).click();
-    expect((await download).suggestedFilename()).toBe('sample-cv.pdf');
+    expect((await download).suggestedFilename()).toBe('alternate.pdf');
     await field(employer.page, 'Trạng thái').selectOption('reviewing');
     await employer.page
       .getByLabel('Lời nhắn', { exact: true })
@@ -245,7 +303,18 @@ test('ba vai trò: publish, CV, apply, reviewing, withdraw riêng tư, hide và 
       .getByRole('dialog')
       .getByRole('button', { name: 'Xác nhận', exact: true })
       .click();
-    expect((await blocked).status()).toBe(200);
+    const proposed = await blocked;
+    expect(proposed.status()).toBe(202);
+    const ticketId = (await proposed.json()).data.id;
+    expect(
+      (await (await candidate.context.request.get('/api/v1/auth/me')).json()).data,
+    ).toBeTruthy();
+    await admin.clearCookies();
+    await loginUI(adminPage, 'founder@demo.local');
+    await mutate(admin.request, 'PATCH', '/admin/moderation-cases/' + ticketId, {
+      action: 'hide',
+      note: 'Reviewed independently',
+    });
     expect(
       (await candidate.context.request.get('/api/v1/auth/me').then((r) => r.json())).data,
     ).toBeNull();

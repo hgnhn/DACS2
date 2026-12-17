@@ -26,6 +26,7 @@ export function searchInput(query) {
       .strict(),
     query,
   );
+  // Bài 5 · Không có tâm thì tìm toàn vùng. Nếu có, cần đủ hai tọa độ và bán kính, kể cả khi tọa độ bằng 0.
   const count = [value.lat, value.lng, value.radiusKm].filter((v) => v !== undefined).length;
   if (count !== 0 && count !== 3)
     fail(422, 'VALIDATION_ERROR', 'Latitude, longitude and radius must be provided together', {
@@ -46,6 +47,7 @@ export function searchInput(query) {
 export const escapeLike = (value) => value.replace(/[\\%_]/g, '\\$&');
 export function buildSearch(filters) {
   const values = [];
+  // Bài 4 · SQL chỉ chứa vị trí $1, $2… Câu lệnh và mảng giá trị được chuyển riêng cho PostgreSQL.
   const bind = (v) => {
     values.push(v);
     return `$${values.length}`;
@@ -66,6 +68,7 @@ export function buildSearch(filters) {
     if (filters[api] !== undefined) where.push(`j.${column}=${bind(filters[api])}`);
   if (filters.maxRequiredExperience !== undefined)
     where.push(`j.required_experience<=${bind(filters.maxRequiredExperience)}`);
+  // Bài 5 · Hai khoảng lương giao nhau khi trần tin đủ cao và sàn tin đủ thấp. Tin thỏa thuận bị loại khi có lọc lương.
   if (filters.salaryMin !== undefined || filters.salaryMax !== undefined)
     where.push('j.salary_min IS NOT NULL AND j.salary_max IS NOT NULL');
   if (filters.salaryMin !== undefined) where.push(`j.salary_max>=${bind(filters.salaryMin)}`);
@@ -74,13 +77,14 @@ export function buildSearch(filters) {
   if (filters.lat !== undefined) {
     const lat = bind(filters.lat),
       lng = bind(filters.lng);
+    // Bài 5 · Haversine tính km theo cung tròn. Chặn sai số trong [0, 1] trước khi lấy căn và tính asin.
     distance = `(6371.0088*2*asin(sqrt(LEAST(1.0,GREATEST(0.0,power(sin(radians(j.lat-${lat})/2),2)+cos(radians(${lat}))*cos(radians(j.lat))*power(sin(radians(j.lng-${lng})/2),2))))))`;
     where.push(
       `j.lat IS NOT NULL AND j.lng IS NOT NULL AND ${distance}<=${bind(filters.radiusKm)}`,
     );
   }
   const order = {
-    newest: 'published_at DESC NULLS LAST,id ASC',
+    newest: 'featured DESC,published_at DESC NULLS LAST,id ASC',
     salary_desc: 'salary_max DESC NULLS LAST,published_at DESC NULLS LAST,id ASC',
     distance_asc: 'distance_km ASC NULLS LAST,published_at DESC NULLS LAST,id ASC',
   }[filters.sort];

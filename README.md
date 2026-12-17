@@ -1,4 +1,6 @@
-# JobRadius - Đồ án tuyển dụng theo vị trí
+# JobRadius 2.0 · Tuyển dụng hai chiều theo vị trí
+
+Xem [hướng dẫn demo 2.0, các tài khoản và kết quả ghép nối](docs/jobradius-2.md). Tài liệu 2.0 thay thế các phần phạm vi, phân quyền, đăng tin và CV của bản đầu. Hệ thống chạy cục bộ với email và giao dịch giả lập. Không sử dụng dữ liệu định danh thật khi demo.
 
 Tên tiếng Anh đầy đủ: **Job Search and Recruitment by Location**. Tên trước đây: ViệcGần. Xem [so sánh với LinkedIn](docs/linkedin-comparison.md) để hiểu phạm vi và điểm tập trung của đồ án.
 
@@ -13,6 +15,7 @@ npm ci
 npm run db:setup
 npm run db:migrate
 npm run db:seed
+npm run model:setup
 npm run build
 npm start
 ```

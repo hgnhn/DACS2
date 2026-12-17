@@ -8,6 +8,7 @@ import {
   normalizeSkills,
 } from '../../shared/skills.js';
 
+// Bài 6 · limit chỉ rút gọn phần trình bày trong danh sách. Bản chụp của đơn vẫn giữ các kỹ năng còn lại.
 export function SkillsList({ skills = [], limit = MAX_SKILLS }) {
   const { t } = useTranslation();
   if (!skills.length) return <p className="field-hint">{t('noSkills')}</p>;

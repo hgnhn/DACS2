@@ -1,0 +1,95 @@
+.admin-security {
+  width: min(100%, 490px);
+  margin: clamp(22px, 5vh, 60px) auto;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid #d7e5e3;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 10px 34px #133e4410;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.admin-security form,
+.admin-security label {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.admin-security h1,
+.admin-security p {
+  margin: 0;
+}
+.admin-security h1 {
+  font-size: clamp(1.45rem, 5vw, 1.8rem);
+}
+.admin-security p {
+  line-height: 1.55;
+  color: #445e63;
+}
+.admin-security summary,
+.admin-security a,
+.admin-kicker {
+  color: var(--accent-hover);
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+.admin-security img {
+  width: min(100%, 215px);
+  margin: auto;
+}
+.admin-security code {
+  overflow-wrap: anywhere;
+}
+.admin-security input[name='code'] {
+  letter-spacing: 0.12em;
+  font-size: 1.1rem;
+}
+.recovery-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  background: #edf7f5;
+  border-radius: 10px;
+  padding: 16px;
+}
+.admin-security a {
+  text-align: center;
+}
+.admin-team .market-row {
+  overflow-wrap: anywhere;
+}
+.admin-team summary {
+  cursor: pointer;
+}
+.admin-team .market-input input[type='checkbox'] {
+  width: auto;
+}
+.admin-team .market-form {
+  margin: 12px 0;
+}
+.admin-roles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-roles span {
+  font-size: 0.83rem;
+  background: #e8f5f1;
+  color: #165e54;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.admin-team code {
+  overflow-wrap: anywhere;
+}
+.admin-finance .market-row {
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,5 @@
+import { seedMatching } from './seed-matching.js';
+import { localDemo } from '../src/captcha.js';
 import argon2 from 'argon2';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,8 +9,8 @@ import { config } from '../src/config.js';
 import { jobObject, jobSelect, jobJoin, publicUser } from '../src/domain.js';
 export const seedId = (kind, index) =>
   `${kind.toString().padStart(8, '0')}-1111-4111-8111-${index.toString().padStart(12, '0')}`;
-export function demoPdf(name = 'Demo Candidate') {
-  const content = `BT /F1 18 Tf 50 770 Td (DEMO CV - fictional information) Tj 0 -30 Td /F1 12 Tf (${name.replace(/[()\\]/g, '')}) Tj 0 -24 Td (Experience: 2 years. Skills: teamwork, communication.) Tj 0 -24 Td (This PDF is synthetic sample data for the local demo.) Tj ET`;
+export function demoPdf(name = 'Demo Candidate', email = '') {
+  const content = `BT /F1 18 Tf 50 770 Td (DEMO CV - fictional information) Tj 0 -30 Td /F1 12 Tf (${name.replace(/[()\\]/g, '')}) Tj ${email ? `0 -24 Td (${email}) Tj ` : ''}0 -24 Td (Experience: 2 years. Skills: teamwork, communication.) Tj 0 -24 Td (This PDF is synthetic sample data for the local demo.) Tj ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -30,6 +32,7 @@ export function demoPdf(name = 'Demo Candidate') {
   return Buffer.from(pdf);
 }
 export async function seed(database = pool, cvDirectory = config.cvDirectory) {
+  if (process.env.JOBRADIUS_MODE === 'live') throw Error('Demo accounts are disabled in live mode');
   const hash = await argon2.hash('DemoPassword123!', {
     type: argon2.argon2id,
     memoryCost: 19456,
@@ -116,6 +119,45 @@ export async function seed(database = pool, cvDirectory = config.cvDirectory) {
         (await db.query('SELECT * FROM companies WHERE owner_id=$1', [owner.id])).rows[0],
       );
     }
+    await db.query('UPDATE users SET verified_at=now() WHERE id=ANY($1::uuid[])', [
+      users.map((u) => u.id),
+    ]);
+    for (const [i, c] of companies.entries())
+      await db.query("UPDATE companies SET verification='verified',city_id=$2 WHERE id=$1", [
+        c.id,
+        cities.find((t) => t.code === cityDefs[i][0]).id,
+      ]);
+    for (const [email, level, region, code] of [
+      ['admin', 'root'],
+      ['founder', 'root'],
+      ['north', 'region', 'north'],
+      ['central', 'region', 'central'],
+      ['south', 'region', 'south'],
+      ['hanoi', 'city', null, 'HN'],
+      ['danang', 'city', null, 'DN'],
+      ['hcm', 'city', null, 'HCM'],
+    ]) {
+      const uid = (
+        await db.query(
+          "INSERT INTO users(email,name,password_hash,role,verified_at) VALUES($1,$2,$3,'admin',now()) ON CONFLICT(email) DO UPDATE SET verified_at=now() WHERE users.role='admin' RETURNING id",
+          [email + '@demo.local', 'Admin ' + email, hash],
+        )
+      ).rows[0]?.id;
+      if (uid)
+        await db.query(
+          'INSERT INTO admin_assignments(user_id,level,region,city_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+          [uid, level, region, cities.find((t) => t.code === code)?.id],
+        );
+    }
+    const dn = cities.find((t) => t.code === 'DN').id;
+    await db.query(
+      "UPDATE candidate_profiles SET skills=ARRAY['Làm vườn','Cắt tỉa cây'],recommendations=true,preferences=$2 WHERE user_id=$1 AND preferences='{}'",
+      [users[8].id, { cities: [dn], years: 2, min: 7000000, max: 9000000, types: ['full_time'] }],
+    );
+    await db.query(
+      "INSERT INTO talent_listings(user_id,city_id,status,expires_at) VALUES($1,$2,'active',now()+interval '30 days') ON CONFLICT DO NOTHING",
+      [users[8].id, dn],
+    );
     const titles = [
       'Frontend Developer',
       'Nhân viên Marketing',
@@ -170,6 +212,10 @@ export async function seed(database = pool, cvDirectory = config.cvDirectory) {
         ],
       );
     }
+    await db.query(
+      `INSERT INTO jobs(id,company_id,title,description,requirements,category_id,city_id,employment_type,work_mode,required_experience,salary_min,salary_max,address,lat,lng,deadline,due_at,status) SELECT $1,$2,'Nhân viên tưới nước cho cây','Chăm sóc cây cảnh tại Đà Nẵng. Dữ liệu minh họa.','Tưới cây',id,$3,'full_time','onsite',1,8000000,9000000,'Đà Nẵng',16.0544,108.2022,current_date+30,now()+interval '31 days','draft' FROM job_categories WHERE code='general' ON CONFLICT DO NOTHING`,
+      [seedId(10000001, 31), companies[0].id, dn],
+    );
     const statuses = ['submitted', 'reviewing', 'interview_invited', 'accepted', 'rejected'];
     for (let i = 0; i < 5; i++) {
       const candidate = users[i + 4],
@@ -254,8 +300,9 @@ export async function seed(database = pool, cvDirectory = config.cvDirectory) {
         'Báo cáo minh họa cần quản trị viên kiểm tra.',
       ],
     );
+    if (localDemo) await seedMatching(db);
     console.log(
-      'Demo seed ready: 1 admin, 3 employers, 5 candidates, 30 jobs. Credentials are documented in the demo guide.',
+      'Demo seed ready: 8 admins, 3 employers, 5 candidates, 30 jobs and a gardening draft plus local matching samples. Credentials are documented in the demo guide.',
     );
   }).catch(async (error) => {
     await Promise.all(createdFiles.map((file) => unlink(file).catch(() => {})));

@@ -1,5 +1,5 @@
 // Deterministic, fictional documents: page text and image-only PDFs for viewer QA.
-export function samplePdf(pages = 2, imageOnly = false) {
+export function samplePdf(pages = 2, imageOnly = false, owner = null) {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '',
@@ -9,9 +9,13 @@ export function samplePdf(pages = 2, imageOnly = false) {
   for (let page = 1; page <= pages; page++) {
     const id = objects.length + 1;
     kids.push(`${id} 0 R`);
+    const contact =
+      owner && page === 1
+        ? `0 -35 Td (Name: ${owner.name}) Tj 0 -25 Td (${owner.email}) Tj 0 -25 Td (Summary: Fictional applicant) Tj `
+        : '';
     const content = imageOnly
       ? 'q 150 0 0 150 50 600 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /ASCIIHexDecode ID 087e79> EI Q'
-      : `BT /F1 16 Tf 50 780 Td (Synthetic CV page ${page}) Tj 0 -35 Td (React, SQL and communication - fictional test content.) Tj ET`;
+      : `BT /F1 16 Tf 50 780 Td (Synthetic CV page ${page}) Tj ${contact}0 -35 Td (React, SQL and communication - fictional test content.) Tj ET`;
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`,
       `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`,

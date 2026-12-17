@@ -22,6 +22,8 @@
     "db:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 start",
     "db:stop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 stop",
     "db:status": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/db-local.ps1 status",
+    "test:matching": "node server/scripts/evaluate-matching.js",
+    "model:setup": "node server/scripts/model.js",
     "db:migrate": "npm run migrate -w server",
     "db:seed": "npm run seed -w server",
     "db:seed:performance": "npm run seed:performance -w server",

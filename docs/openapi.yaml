@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API đồ án tuyển dụng theo vị trí
-  version: 1.0.0
+  version: 2.0.0
   description: Hợp đồng theo server/src/app.js và domain.js. Không có API CV dành cho admin. Nội dung lỗi backend dùng
     code; UI dịch theo code, không dịch dữ liệu người dùng.
 servers:
@@ -26,7 +26,7 @@ paths:
                   data:
                     type: object
                     properties:
-                      token: &a1
+                      token:
                         type: string
                     required:
                       - token
@@ -75,18 +75,25 @@ paths:
           $ref: "#/components/responses/Error500"
   /auth/register:
     post:
-      summary: Đăng ký, đăng nhập ngay
-      description: "Quyền: public."
+      summary: Đăng ký và gửi mã xác minh email
+      description: "Quyền: public. Phiên mới chỉ có quyền xác minh, xem trạng thái, danh mục và đăng xuất. Gửi mã 6 chữ số có
+        hiệu lực trong 10 phút."
       tags:
         - auth
       security: []
       parameters:
-        - &a2
-          name: X-CSRF-Token
+        - name: X-CSRF-Token
           in: header
           required: true
           description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
-          schema: *a1
+          schema:
+            type: string
+        - name: X-Challenge
+          in: header
+          required: true
+          schema:
+            type: string
+          description: CAPTCHA dùng một lần cho register
       responses:
         "201":
           description: Thành công
@@ -114,6 +121,8 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
       requestBody:
         required: true
         content:
@@ -123,12 +132,24 @@ paths:
   /auth/login:
     post:
       summary: Đăng nhập, regenerate session
-      description: "Quyền: public. Sai email/password hoặc blocked cùng trả INVALID_CREDENTIALS. Rate40/IP và10/email mỗi15phút."
+      description: "Quyền: public. Lấy CAPTCHA với action=login. Sai email/password hoặc blocked cùng trả INVALID_CREDENTIALS.
+        Rate40/IP và10/email mỗi15phút. Quản trị viên nhận mfaRequired thay cho phiên đăng nhập, cần lấy CSRF mới và hoàn tất /auth/admin-mfa."
       tags:
         - auth
       security: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+        - name: X-Challenge
+          in: header
+          required: true
+          schema:
+            type: string
+          description: CAPTCHA dùng một lần cho login
       responses:
         "200":
           description: Thành công
@@ -156,12 +177,260 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/Login"
+  /auth/admin-recovery/send:
+    post:
+      summary: Gửi mã 8 chữ số đến email quản trị đã xác minh sau bước mật khẩu và CAPTCHA. Mã hết hạn sau 5 phút.
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /auth/admin-recovery/confirm:
+    post:
+      summary: Xác nhận email để gửi yêu cầu hoặc bắt đầu liên kết lại sau phê duyệt. Chưa tạo phiên quản trị.
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{8}$' }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/recoveries:
+    get:
+      summary: Quản trị tối cao xem các yêu cầu khôi phục đã xác minh email còn hạn
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/recoveries/{id}:
+    patch:
+      summary: Xét duyệt độc lập với mã Authenticator mới của người duyệt
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, decision, code]
+              properties:
+                method: { type: string, enum: [known_channel, in_person, unconfirmed] }
+                decision: { type: string, enum: [approve, reject] }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/shifts:
+    get:
+      summary: Xem ca đang trực và sắp tới theo quyền quản lý
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+    post:
+      summary: Xếp ca một lần hoặc lặp lại hằng tuần. Hủy toàn bộ lần tạo nếu có ca trùng.
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, start, end, capacity]
+              properties:
+                userId: { type: string, format: uuid }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                capacity: { type: integer, minimum: 1, maximum: 100 }
+                weeks: { type: integer, default: 1, minimum: 1, maximum: 8 }
+      responses:
+        "201":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/shifts/{id}:
+    delete:
+      summary: Hủy ca và bàn giao các vụ còn mở
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /auth/admin-activate:
+    post:
+      summary: Kích hoạt lời mời quản trị còn hạn và tự đặt mật khẩu
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string, minLength: 64, maxLength: 64 }
+                password: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /auth/admin-mfa:
+    get:
+      summary: Lấy trạng thái liên kết ứng dụng trong phiên chờ 5 phút. QR và khóa chỉ hiện khi thiết lập.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+    post:
+      summary: Xác minh TOTP hoặc mã khôi phục. Mã khôi phục bắt buộc liên kết lại. Lưu mã dự phòng khi thiết lập và lấy CSRF mới sau đăng nhập.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
   /auth/logout:
     post:
       summary: Hủy session
@@ -170,7 +439,12 @@ paths:
         - auth
       security: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -203,7 +477,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -275,25 +554,23 @@ paths:
         - jobs
       security: []
       parameters:
-        - &a4
-          name: q
+        - name: q
           in: query
           schema:
             type: string
             maxLength: 200
           description: Tiêu đề/công ty/mô tả, bỏ dấu và không phân biệt hoa thường
-        - &a5
-          name: cityId
+        - name: cityId
           in: query
-          schema: &a3
+          schema:
             type: string
             format: uuid
-        - &a6
-          name: categoryId
+        - name: categoryId
           in: query
-          schema: *a3
-        - &a7
-          name: employmentType
+          schema:
+            type: string
+            format: uuid
+        - name: employmentType
           in: query
           schema:
             type: string
@@ -301,8 +578,7 @@ paths:
               - full_time
               - part_time
               - internship
-        - &a8
-          name: workMode
+        - name: workMode
           in: query
           schema:
             type: string
@@ -310,43 +586,37 @@ paths:
               - onsite
               - hybrid
               - remote
-        - &a9
-          name: maxRequiredExperience
+        - name: maxRequiredExperience
           in: query
           schema:
             type: number
             minimum: 0
             maximum: 50
-        - &a10
-          name: salaryMin
+        - name: salaryMin
           in: query
           schema:
             type: number
             minimum: 0
             maximum: 1000000000
-        - &a11
-          name: salaryMax
+        - name: salaryMax
           in: query
           schema:
             type: number
             minimum: 0
             maximum: 1000000000
-        - &a12
-          name: lat
+        - name: lat
           in: query
           schema:
             type: number
             minimum: -90
             maximum: 90
-        - &a13
-          name: lng
+        - name: lng
           in: query
           schema:
             type: number
             minimum: -180
             maximum: 180
-        - &a14
-          name: radiusKm
+        - name: radiusKm
           in: query
           schema:
             type: number
@@ -357,8 +627,7 @@ paths:
               - 20
               - 50
           description: lat/lng/radius phải đủ bộ; khoảng cách đường thẳng
-        - &a15
-          name: sort
+        - name: sort
           in: query
           schema:
             type: string
@@ -368,16 +637,14 @@ paths:
               - distance_asc
             default: newest
           description: distance_asc cần điểm tìm kiếm
-        - &a16
-          name: page
+        - name: page
           in: query
           schema:
             type: integer
             minimum: 1
             maximum: 100000
             default: 1
-        - &a17
-          name: pageSize
+        - name: pageSize
           in: query
           schema:
             type: integer
@@ -417,20 +684,103 @@ paths:
         - jobs
       security: []
       parameters:
-        - *a4
-        - *a5
-        - *a6
-        - *a7
-        - *a8
-        - *a9
-        - *a10
-        - *a11
-        - *a12
-        - *a13
-        - *a14
-        - *a15
-        - *a16
-        - *a17
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+          description: Tiêu đề/công ty/mô tả, bỏ dấu và không phân biệt hoa thường
+        - name: cityId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: employmentType
+          in: query
+          schema:
+            type: string
+            enum:
+              - full_time
+              - part_time
+              - internship
+        - name: workMode
+          in: query
+          schema:
+            type: string
+            enum:
+              - onsite
+              - hybrid
+              - remote
+        - name: maxRequiredExperience
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 50
+        - name: salaryMin
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000
+        - name: salaryMax
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000
+        - name: lat
+          in: query
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radiusKm
+          in: query
+          schema:
+            type: number
+            enum:
+              - 3
+              - 5
+              - 10
+              - 20
+              - 50
+          description: lat/lng/radius phải đủ bộ; khoảng cách đường thẳng
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - newest
+              - salary_desc
+              - distance_asc
+            default: newest
+          description: distance_asc cần điểm tìm kiếm
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
           description: Thành công
@@ -464,11 +814,12 @@ paths:
         - jobs
       security: []
       parameters:
-        - &a18
-          name: id
+        - name: id
           in: path
           required: true
-          schema: *a3
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -500,7 +851,12 @@ paths:
         - companies
       security: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -566,7 +922,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -600,6 +961,100 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/Profile"
+  /company-images/{version}:
+    get:
+      summary: Xem ảnh công khai hiện tại của công ty có tài khoản đang hoạt động
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Ảnh đã chuẩn hóa
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "404":
+          $ref: "#/components/responses/Error404"
+  /employer/company/images/{kind}:
+    put:
+      summary: Đăng hoặc thay ảnh JPG/PNG tối đa 5 MiB và 20 MP. Khi đăng ảnh nhà tuyển dụng, tên tài khoản cũng được công khai.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [logo, cover, recruiter] }
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Mã phiên bản mới hoặc null khi đã gỡ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version:
+                        anyOf:
+                          - { type: string, format: uuid }
+                          - { type: "null" }
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+    delete:
+      summary: Gỡ ảnh của chính công ty, vô hiệu hóa đường dẫn cũ.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [logo, cover, recruiter] }
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Mã phiên bản mới hoặc null khi đã gỡ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version:
+                        anyOf:
+                          - { type: string, format: uuid }
+                          - { type: "null" }
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
   /employer/company:
     get:
       summary: Company của employer
@@ -642,7 +1097,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "201":
           description: Thành công
@@ -686,7 +1146,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -729,11 +1194,23 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
         - name: status
           in: query
-          schema: &a22
+          schema:
             type: string
             enum:
               - draft
@@ -769,15 +1246,20 @@ paths:
         "500":
           $ref: "#/components/responses/Error500"
     post:
-      summary: Tạo draft hoặc published
-      description: "Quyền: employer own. Draft có thể thiếu nội dung. Publish cần complete company và fields. Deadline hết
-        ngày Asia/Ho_Chi_Minh."
+      summary: Tạo bản nháp trước khi thanh toán
+      description: "Quyền: employer own. Draft có thể thiếu nội dung. Đăng trực tiếp bị chặn. Thanh toán tin đã lưu để xuất
+        bản. Deadline hết ngày Asia/Ho_Chi_Minh."
       tags:
         - employer
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "201":
           description: Thành công
@@ -822,7 +1304,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -856,8 +1343,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -895,15 +1392,25 @@ paths:
               $ref: "#/components/schemas/JobPatch"
   /employer/jobs/{id}/status:
     patch:
-      summary: Publish draft hoặc close published
+      summary: Đóng tin. Xuất bản trực tiếp bị chặn
       description: "Quyền: employer own. Không reopen. expectedStatus optional cho job; khóa job cùng apply/hide."
       tags:
         - employer
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -976,15 +1483,26 @@ paths:
         "500":
           $ref: "#/components/responses/Error500"
     post:
-      summary: Upload một PDF private
-      description: "Quyền: candidate own. 5MiB/file;20file và100MiB gồm archived;10upload/15phút. Kiểm
-        extension/MIME/signature, không quét virus."
+      summary: Tải lên PDF, DOCX hoặc ảnh JPG, PNG
+      description: "Quyền: candidate own. Tối đa 5 MiB, 20 tệp và 100 MiB gồm cả bản lưu trữ. Ảnh chuyển thành PDF một trang.
+        DOCX chỉ giữ chữ và được chuyển thành PDF. Dùng use=1 để chọn ngay cho các đơn sau."
       tags:
         - me
       security:
         - sessionCookie: []
       parameters:
-        - *a2
+        - name: use
+          in: query
+          schema:
+            type: string
+            enum:
+              - "1"
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "201":
           description: Thành công
@@ -1026,7 +1544,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: PDF <=5242880 bytes
+                  description: PDF/DOCX/JPG/PNG <=5242880 bytes
               required:
                 - file
               additionalProperties: false
@@ -1039,8 +1557,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1083,7 +1611,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: PDF private, Cache-Control no-store, Content-Disposition attachment
@@ -1113,8 +1646,20 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
           description: Thành công
@@ -1158,8 +1703,15 @@ paths:
         - name: jobId
           in: path
           required: true
-          schema: *a3
-        - *a2
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1171,7 +1723,9 @@ paths:
                   data:
                     type: object
                     properties:
-                      jobId: *a3
+                      jobId:
+                        type: string
+                        format: uuid
                       saved:
                         type: boolean
                     additionalProperties: false
@@ -1203,8 +1757,15 @@ paths:
         - name: jobId
           in: path
           required: true
-          schema: *a3
-        - *a2
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1216,7 +1777,9 @@ paths:
                   data:
                     type: object
                     properties:
-                      jobId: *a3
+                      jobId:
+                        type: string
+                        format: uuid
                       saved:
                         type: boolean
                     additionalProperties: false
@@ -1239,16 +1802,30 @@ paths:
           $ref: "#/components/responses/Error500"
   /jobs/{id}/applications:
     post:
-      summary: Ứng tuyển một lần
-      description: "Quyền: candidate own. Own CV chưa archived. Khóa owner/job/candidate/CV; snapshot và event atomic. UNIQUE
-        vẫn chặn sau withdraw."
+      summary: Ứng tuyển miễn phí một lần cho mỗi tin
+      description: "Quyền: candidate own. Số di động của đơn phải khớp số đã xác minh qua OTP, kể cả khi nhận lời mời. Nếu thiếu số trên tệp, gửi contact.name và contact.phone. Trả 403 PHONE_UNVERIFIED khi chưa xác minh. Bỏ cvId để dùng bản mặc định, gửi null cho biểu mẫu hoặc ID cho một tệp riêng. Gửi
+        profileRevision để kiểm tra thay đổi biểu mẫu. Khi dùng tệp, bắt buộc gửi profileRevision và reviewedCvId trùng
+        ID tệp được xác nhận. Chặn tệp thiếu trang. Trả 422 CV_IDENTITY_MISMATCH nếu thiếu tên hoặc email, thông tin mâu
+        thuẫn hoặc sai khác tài khoản đã xác minh và số đã lưu. Áp dụng cả khi nhận lời mời. Trả lời đủ câu hỏi theo
+        đúng thứ tự. expectedSource là ID của CV đang dùng hoặc null cho biểu mẫu. Nếu nguồn thay đổi, trả lỗi 409. Khóa
+        owner/job/candidate/CV; snapshot và event atomic. UNIQUE vẫn chặn sau withdraw."
       tags:
         - jobs
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "201":
           description: Thành công
@@ -1293,12 +1870,23 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
-        - &a19
-          name: status
+        - name: page
           in: query
-          schema: &a47
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: status
+          in: query
+          schema:
             type: string
             enum:
               - submitted
@@ -1307,10 +1895,12 @@ paths:
               - accepted
               - rejected
               - withdrawn
-        - &a20
-          name: jobId
+              - hired
+        - name: jobId
           in: query
-          schema: *a3
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -1349,7 +1939,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -1384,8 +1979,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1432,10 +2037,37 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
-        - *a19
-        - *a20
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - submitted
+              - reviewing
+              - interview_invited
+              - accepted
+              - rejected
+              - withdrawn
+              - hired
+        - name: jobId
+          in: query
+          schema:
+            type: string
+            format: uuid
         - name: q
           in: query
           schema:
@@ -1451,7 +2083,7 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: &a21
+                    items:
                       oneOf:
                         - $ref: "#/components/schemas/Application"
                         - $ref: "#/components/schemas/WithdrawnApplication"
@@ -1481,7 +2113,12 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Thành công
@@ -1490,7 +2127,10 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: *a21
+                  data:
+                    oneOf:
+                      - $ref: "#/components/schemas/Application"
+                      - $ref: "#/components/schemas/WithdrawnApplication"
                 required:
                   - data
                 additionalProperties: false
@@ -1517,7 +2157,19 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: X-CV-Preview
+          schema:
+            type: string
+            enum:
+              - "1"
+          description: Xem trước trong ứng dụng, không ghi lượt tải.
       responses:
         "200":
           description: PDF private, Cache-Control no-store, Content-Disposition attachment
@@ -1547,8 +2199,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1557,7 +2219,10 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: *a21
+                  data:
+                    oneOf:
+                      - $ref: "#/components/schemas/Application"
+                      - $ref: "#/components/schemas/WithdrawnApplication"
                 required:
                   - data
                 additionalProperties: false
@@ -1592,8 +2257,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "201":
           description: Thành công
@@ -1605,11 +2280,13 @@ paths:
                   data:
                     type: object
                     properties:
-                      id: *a3
+                      id:
+                        type: string
+                        format: uuid
                       status:
                         type: string
                         const: pending
-                      createdAt: &a24
+                      createdAt:
                         type: string
                         format: date-time
                     additionalProperties: false
@@ -1679,11 +2356,28 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
         - name: status
           in: query
-          schema: *a22
+          schema:
+            type: string
+            enum:
+              - draft
+              - published
+              - closed
         - name: hidden
           in: query
           schema:
@@ -1729,8 +2423,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1773,11 +2477,23 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
         - name: role
           in: query
-          schema: &a23
+          schema:
             type: string
             enum:
               - candidate
@@ -1821,18 +2537,16 @@ paths:
           $ref: "#/components/responses/Error500"
   /admin/users/{id}/status:
     patch:
-      summary: Khóa hoặc mở khóa user
-      description: "Quyền: admin. Không khóa admin. Cả block/unblock tăng authVersion; session cũ không revive."
-      tags:
-        - admin
-      security:
-        - sessionCookie: []
+      summary: Đề xuất khóa hoặc mở khóa tài khoản
+      description: "Quản trị tối cao gửi lý do. Quản trị tối cao khác xử lý trong hàng chờ. Chỉ thay đổi trạng thái khi phê duyệt."
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
       parameters:
-        - *a18
-        - *a2
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200":
-          description: Thành công
+        "202":
+          description: Mã vụ việc cần xét duyệt
           content:
             application/json:
               schema:
@@ -1841,19 +2555,9 @@ paths:
                   data:
                     type: object
                     properties:
-                      id: *a3
-                      name: *a1
-                      email: *a1
-                      role: *a23
-                      status:
-                        type: string
-                        enum:
-                          - active
-                          - blocked
-                    additionalProperties: false
-                required:
-                  - data
-                additionalProperties: false
+                      id: { type: string, format: uuid }
+        "409":
+          $ref: "#/components/responses/Error409"
         "400":
           $ref: "#/components/responses/Error400"
         "401":
@@ -1883,8 +2587,20 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a16
-        - *a17
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
         - name: status
           in: query
           schema:
@@ -1931,8 +2647,18 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - *a18
-        - *a2
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
       responses:
         "200":
           description: Thành công
@@ -1944,15 +2670,22 @@ paths:
                   data:
                     type: object
                     properties:
-                      id: *a3
-                      jobId: *a3
+                      id:
+                        type: string
+                        format: uuid
+                      jobId:
+                        type: string
+                        format: uuid
                       status:
                         type: string
                         enum:
                           - dismissed
                           - job_hidden
-                      resolutionNote: *a1
-                      handledAt: *a24
+                      resolutionNote:
+                        type: string
+                      handledAt:
+                        type: string
+                        format: date-time
                     additionalProperties: false
                 required:
                   - data
@@ -1979,6 +2712,2883 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ReportAction"
+  /me/cvs/{id}/fields:
+    get:
+      summary: Đọc dữ liệu đề xuất từ CV của tôi
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/profile/source:
+    put:
+      summary: Chọn bản ứng tuyển
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cvId:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                    - type: "null"
+              required:
+                - cvId
+              additionalProperties: false
+  /me/profile/photo:
+    put:
+      summary: Thêm ảnh JPG hoặc PNG đến 5 MiB
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+              additionalProperties: false
+    get:
+      summary: Xem ảnh chân dung của tôi
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Tệp riêng tư
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      summary: Gỡ ảnh chân dung
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/resume/download:
+    get:
+      summary: Xuất tài liệu từ biểu mẫu hoặc CV có lớp chữ
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - pdf
+              - docx
+              - txt
+          required: true
+        - name: cvId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: template
+          in: query
+          schema:
+            type: string
+            enum:
+              - basic
+              - professional
+              - student
+        - name: photo
+          in: query
+          schema:
+            type: string
+            enum:
+              - "0"
+              - "1"
+      responses:
+        "200":
+          description: Tệp riêng tư
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /auth/challenge:
+    get:
+      summary: CAPTCHA ảnh trên localhost hoặc khóa công khai Turnstile
+      description: "Quyền: public."
+      tags:
+        - auth
+      security: []
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum:
+              - login
+              - register
+            default: register
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    oneOf:
+                      - type: object
+                        properties:
+                          siteKey:
+                            type: string
+                        required:
+                          - siteKey
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          image:
+                            type: string
+                        required:
+                          - id
+                          - image
+                        additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /me/phone/request:
+    post:
+      summary: Yêu cầu OTP qua SMS
+      description: "Chỉ ứng viên. Chờ ít nhất 60 giây giữa các lần gửi. Trong 15 phút giới hạn 3 lần mỗi tài khoản và 5 lần mỗi số. Mã thử chỉ trả về ở localhost mô phỏng."
+      tags: [me]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone]
+              properties:
+                phone: { type: string, maxLength: 40, example: '0900000000' }
+      responses:
+        "200":
+          description: Đã gửi. Trả expiresIn và retryIn theo giây cùng demoCode nếu mô phỏng.
+        "403":
+          description: Cần tài khoản ứng viên đã xác minh email
+        "422":
+          description: Số di động không hợp lệ hoặc mã sai, hết hạn hay đã dùng
+        "429":
+          description: Quá giới hạn
+        "409":
+          description: Đã xác minh số này
+        "503":
+          description: Không gửi được SMS
+  /me/phone/verify:
+    post:
+      summary: Xác minh số di động trước khi ứng tuyển
+      description: "Chỉ ứng viên. Tối đa 5 lần thử trong 5 phút. Thành công trả về data.verifiedPhone và thay thế số đã xác minh trước đó."
+      tags: [me]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone, code]
+              properties:
+                phone: { type: string, maxLength: 40, example: '0900000000' }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        "200":
+          description: Số đã được xác minh
+        "403":
+          description: Cần tài khoản ứng viên đã xác minh email
+        "422":
+          description: Số di động không hợp lệ hoặc mã sai, hết hạn hay đã dùng
+        "429":
+          description: Quá giới hạn
+  /me/verification:
+    get:
+      summary: Trạng thái xác minh và phạm vi của phiên
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      verified:
+                        type: boolean
+                      demo:
+                        type: boolean
+                      demoMail:
+                        type: boolean
+                      assignment:
+                        type: object
+                      expiresIn:
+                        type: integer
+                      retryIn:
+                        type: integer
+                      demoCode:
+                        type: string
+                        description: Chỉ có trong hộp thư thử nghiệm cục bộ.
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /auth/resend-verification:
+    post:
+      summary: Gửi lại sau 60 giây, tối đa 3 mã trong 15 phút
+      description: "Quyền: authenticated owner."
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /auth/verify-email:
+    post:
+      summary: Xác minh mã một lần, tối đa 5 lần thử
+      description: "Quyền: authenticated owner."
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+              required:
+                - code
+              additionalProperties: false
+  /employer/verification:
+    post:
+      summary: Đề nghị xác minh doanh nghiệp
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cityId:
+                  type: string
+                  format: uuid
+                registration:
+                  type: string
+              required:
+                - cityId
+                - registration
+              additionalProperties: false
+  /admin/assignments:
+    get:
+      summary: Nhân sự trong phạm vi quản lý
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Mời quản trị viên theo địa bàn và nghiệp vụ, kích hoạt trong 24 giờ
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                level:
+                  type: string
+                  enum:
+                    - region
+                    - city
+                    - national
+                email:
+                  type: string
+                name:
+                  type: string
+                duty: { type: string, enum: [lead, moderation, verification, appeals, finance] }
+                backup: { type: boolean, default: false }
+                region:
+                  type: string
+                cityId:
+                  type: string
+                  format: uuid
+              additionalProperties: false
+  /admin/assignments/{id}/invite:
+    post:
+      summary: Thay thế lời mời kích hoạt quản trị viên chưa đặt mật khẩu
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/finance-reviews/{id}:
+    patch:
+      summary: Quản trị viên tối cao khác người đề xuất xét duyệt giao dịch
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+  /admin/assignments/{id}:
+    patch:
+      summary: Đổi nhiệm vụ theo địa bàn. Thu hồi phiên khi thay đổi nghiệp vụ.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: X-CSRF-Token, in: header, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [duty, backup]
+              properties:
+                duty: { type: string, enum: [lead, moderation, verification, appeals, finance] }
+                backup: { type: boolean }
+      responses:
+        "200":
+          description: Thành công
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+    delete:
+      summary: Thu hồi quyền quản trị
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/overview:
+    get:
+      summary: Thống kê kiểm duyệt theo phạm vi
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/applications/{id}/confirm:
+    patch:
+      summary: Ứng viên xác nhận nhận việc
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedStatus:
+                  type: string
+                  enum:
+                    - accepted
+              required:
+                - expectedStatus
+              additionalProperties: false
+  /admin/moderation-cases/{id}/evidence:
+    get:
+      summary: Tải minh chứng khi đã nhận vụ việc
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Tài liệu riêng tư
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/moderation-cases:
+    get:
+      summary: Hàng chờ theo địa bàn
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: caseId
+          in: query
+          description: Mở đúng vụ việc đang chờ hoặc đã xử lý nếu thuộc phạm vi được phép.
+          schema: { type: string, format: uuid }
+        - name: mine
+          in: query
+          description: Chỉ xem vụ được giao cho chính mình
+          schema: { type: string, enum: ["0", "1"] }
+        - name: closed
+          in: query
+          schema:
+            type: string
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/moderation-cases/{id}:
+    patch:
+      summary: Nhận, chuyển cấp hoặc giải quyết vụ việc
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - claim
+                    - escalate
+                    - hide
+                    - dismiss
+                    - approve
+                    - reject
+                    - restore
+                    - request_block
+                note:
+                  type: string
+                  maxLength: 2000
+              required:
+                - action
+              additionalProperties: false
+  /me/appeals/{id}:
+    post:
+      summary: Khiếu nại theo mã vụ việc
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+              required:
+                - reason
+              additionalProperties: false
+  /admin/revenue:
+    get:
+      summary: Tổng giao dịch sau hoàn tiền
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/audit:
+    get:
+      summary: Nhật ký quản trị
+      description: "Quyền: admin trong phạm vi."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /admin/pricing/{code}:
+    patch:
+      summary: Đề xuất thay giá gói đăng tuyển
+      description: "Quyền: tài chính hoặc quản trị tối cao, cần duyệt độc lập."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price:
+                  type: integer
+              required:
+                - price
+              additionalProperties: false
+  /admin/refunds/{id}:
+    post:
+      summary: Đề xuất hoàn tiền mô phỏng
+      description: "Quyền: tài chính hoặc quản trị tối cao, cần duyệt độc lập."
+      tags:
+        - admin
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /pricing-plans:
+    get:
+      summary: Gói đăng tuyển
+      description: "Quyền: public."
+      tags:
+        - pricing-plans
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /payment-orders:
+    get:
+      summary: Lịch sử đơn thanh toán
+      description: "Quyền: employer."
+      tags:
+        - payment-orders
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Tạo đơn cho bản nháp
+      description: "Quyền: employer."
+      tags:
+        - payment-orders
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                jobId:
+                  type: string
+                  format: uuid
+                plan:
+                  type: string
+              required:
+                - jobId
+                - plan
+              additionalProperties: false
+  /payment-orders/{id}/simulate:
+    post:
+      summary: Mô phỏng thanh toán local
+      description: "Quyền: employer."
+      tags:
+        - payment-orders
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paid:
+                  type: boolean
+              required:
+                - paid
+              additionalProperties: false
+  /me/profile/import:
+    post:
+      summary: Đọc PDF thành bản nháp
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+              additionalProperties: false
+  /me/profile/export:
+    post:
+      summary: Tạo CV từ hồ sơ đã lưu
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                template:
+                  type: string
+                  enum:
+                    - basic
+                    - student
+                    - professional
+              additionalProperties: false
+  /me/certificates:
+    get:
+      summary: Danh sách minh chứng
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      summary: Tải minh chứng
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                cityId:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                issuer:
+                  type: string
+                issued:
+                  type: string
+                  format: date
+                expires:
+                  type: string
+                  format: date
+                serial:
+                  type: string
+              required:
+                - name
+                - file
+              additionalProperties: false
+  /employer/applications/{id}/certificates/{certificateId}:
+    get:
+      summary: Tải minh chứng đã chia sẻ
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: certificateId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Tài liệu riêng tư
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/talent-listing:
+    get:
+      summary: Hồ sơ chờ việc của tôi
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    put:
+      summary: Cập nhật nhu cầu và quyền chia sẻ
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skills:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 40
+                  description: Danh sách theo thứ tự ưu tiên; chuẩn hóa NFC/khoảng trắng và bỏ trùng không phân biệt hoa thường. Không
+                    dịch nội dung.
+                expectedSource:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                    - type: "null"
+                preferences:
+                  type: object
+                recommendations:
+                  type: boolean
+                useProfileMatch:
+                  type: boolean
+                matchFrequency:
+                  type: string
+                  enum:
+                    - daily
+                    - frequent
+                status:
+                  type: string
+              additionalProperties: false
+  /me/talent-listing/status:
+    patch:
+      summary: Đặt trạng thái hồ sơ
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - paused
+                    - draft
+                    - filled
+              additionalProperties: false
+  /me/recommendations/jobs:
+    get:
+      summary: Gợi ý việc làm còn tuyển và lịch quét
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/recommendations/refresh:
+    post:
+      summary: Xếp lịch quét thị trường ngay
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/recommendations/demo:
+    post:
+      summary: Thử thông báo cho tài khoản mẫu cục bộ
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/recommendations/jobs/{id}/dismiss:
+    put:
+      summary: Bỏ qua việc làm trong gợi ý và thông báo
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      summary: Hoàn tác bỏ qua việc làm
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/talents:
+    get:
+      summary: Tìm ứng viên ẩn danh
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: cityId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: category
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: salary
+          in: query
+          schema:
+            type: integer
+        - name: years
+          in: query
+          schema:
+            type: integer
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: available
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: km
+          in: query
+          schema:
+            type: integer
+        - name: cert
+          in: query
+          schema:
+            type: string
+            enum:
+              - yes
+              - verified
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/jobs/{id}/matches:
+    get:
+      summary: Ứng viên phù hợp với tin
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: listingId
+          in: query
+          description: Ưu tiên hồ sơ ẩn danh trong thông báo nếu vẫn đủ điều kiện hiển thị.
+          schema: { type: string, format: uuid }
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: cityId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: category
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: salary
+          in: query
+          schema:
+            type: integer
+        - name: years
+          in: query
+          schema:
+            type: integer
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: available
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: km
+          in: query
+          schema:
+            type: integer
+        - name: cert
+          in: query
+          schema:
+            type: string
+            enum:
+              - yes
+              - verified
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /employer/invitations:
+    post:
+      summary: Mời ứng tuyển
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                listingId:
+                  type: string
+                  format: uuid
+                jobId:
+                  type: string
+                  format: uuid
+              required:
+                - listingId
+                - jobId
+              additionalProperties: false
+  /me/invitations:
+    get:
+      summary: Lời mời nhận được
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: invitationId
+          in: query
+          description: Đưa lời mời này lên đầu trong các lời mời của chính ứng viên.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/invitations/{id}:
+    patch:
+      summary: Phản hồi lời mời
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "201":
+          description: Đã nhận lời và tạo đơn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Application"
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewedCvId:
+                  type: string
+                  format: uuid
+                cvId:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                    - type: "null"
+                responses:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      question:
+                        type: string
+                        maxLength: 240
+                        minLength: 1
+                      answer:
+                        type: string
+                        maxLength: 1500
+                        minLength: 1
+                    required:
+                      - question
+                      - answer
+                    additionalProperties: false
+                  maxItems: 5
+                profileRevision:
+                  type: string
+                  maxLength: 64
+                contact:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 120
+                      minLength: 2
+                    phone:
+                      type: string
+                      maxLength: 40
+                  required:
+                    - name
+                    - phone
+                  additionalProperties: false
+                expectedSource:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                    - type: "null"
+                certificateIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                coverLetter:
+                  type: string
+                  maxLength: 6000
+                  default: ""
+                action:
+                  type: string
+                  enum:
+                    - accept
+                    - decline
+                    - block
+                    - report
+                reason:
+                  type: string
+              required:
+                - action
+              additionalProperties: false
+  /employer/talents/{id}/reports:
+    post:
+      summary: Báo cáo hồ sơ
+      description: "Quyền: employer."
+      tags:
+        - employer
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+              required:
+                - reason
+              additionalProperties: false
+  /me/notifications:
+    get:
+      summary: Danh sách thông báo
+      description: >-
+        Chỉ người nhận được xem. Với application_received, invitation_applied, hire_confirmed,
+        application, application_viewed và cv_downloaded, ref là mã đơn ứng tuyển.
+        Với application, application_viewed và cv_downloaded, company_name và job_title lấy từ
+        đơn lúc nộp. application_status là trạng thái khi xảy ra sự kiện, có thể null nếu
+        lịch sử không đủ. invited và job_match hiển thị công ty và vị trí của tin còn hiển thị.
+        Với application_received và invitation_applied, job_title là vị trí lúc nộp,
+        candidate_name là tên trong đơn và chỉ có giá trị khi chủ tin còn được xem hồ sơ.
+        Với talent_match, ref là mã tin và listing_id là mã hồ sơ ẩn danh nếu có.
+        Thông báo accepted cũ chỉ có mã tin.
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /me/notifications/{id}/read:
+    patch:
+      summary: Đánh dấu đã đọc
+      description: "Quyền: authenticated owner."
+      tags:
+        - me
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Token từ GET /auth/csrf, lấy lại sau login/register vì session được tạo lại; đổi mật khẩu hủy session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
 components:
   securitySchemes:
     sessionCookie:
@@ -1993,11 +5603,14 @@ components:
         error:
           type: object
           properties:
-            code: *a1
-            message: *a1
+            code:
+              type: string
+            message:
+              type: string
             fields:
               type: object
-              additionalProperties: *a1
+              additionalProperties:
+                type: string
           required:
             - code
             - message
@@ -2008,12 +5621,22 @@ components:
     User:
       type: object
       properties:
-        id: *a3
-        name: *a1
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
         email:
           type: string
           format: email
-        role: *a23
+        role:
+          type: string
+          enum:
+            - candidate
+            - employer
+            - admin
+        verified:
+          type: boolean
       required:
         - id
         - name
@@ -2079,6 +5702,74 @@ components:
     Profile:
       type: object
       properties:
+        headline:
+          type: string
+          maxLength: 160
+        location:
+          type: string
+          maxLength: 160
+        portfolio:
+          type: string
+          maxLength: 500
+        projects:
+          type: string
+          maxLength: 3000
+        languages:
+          type: string
+          maxLength: 500
+        credentials:
+          type: string
+          maxLength: 1500
+        achievements:
+          type: string
+          maxLength: 1500
+        objective:
+          type: string
+          maxLength: 1000
+        activities:
+          type: string
+          maxLength: 2000
+        profileRevision:
+          type: string
+          maxLength: 64
+          readOnly: true
+        activeCvId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+          readOnly: true
+        photoVersion:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+          readOnly: true
+        template:
+          type: string
+          enum:
+            - basic
+            - professional
+            - student
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                  - experience
+                  - education
+              title:
+                type: string
+              organization:
+                type: string
+              period:
+                type: string
+              description:
+                type: string
+            additionalProperties: false
         name:
           type: string
           maxLength: 120
@@ -2094,7 +5785,7 @@ components:
         experience:
           type: string
           maxLength: 6000
-        skills: &a46
+        skills:
           type: array
           maxItems: 10
           items:
@@ -2106,23 +5797,23 @@ components:
       additionalProperties: false
     CompanyInput:
       type: object
-      properties: &a25
-        name: &a26
+      properties:
+        name:
           type: string
           minLength: 2
           maxLength: 160
-        description: &a27
+        description:
           type: string
           maxLength: 6000
-        website: &a28
+        website:
           type: string
           description: Chuỗi rỗng hoặc URL HTTP/HTTPS
           maxLength: 1000
-        contactEmail: &a29
+        contactEmail:
           type: string
           description: Chuỗi rỗng hoặc email
           maxLength: 254
-        phone: &a30
+        phone:
           type: string
           maxLength: 40
       required:
@@ -2134,27 +5825,93 @@ components:
       additionalProperties: false
     CompanyPatch:
       type: object
-      properties: *a25
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 6000
+        website:
+          type: string
+          description: Chuỗi rỗng hoặc URL HTTP/HTTPS
+          maxLength: 1000
+        contactEmail:
+          type: string
+          description: Chuỗi rỗng hoặc email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 40
       additionalProperties: false
     Company:
       type: object
       properties:
-        id: *a3
-        name: *a26
-        description: *a27
-        website: *a28
-        contactEmail: *a29
-        phone: *a30
+        images:
+          type: object
+          readOnly: true
+          properties:
+            logo: { type: string, format: uuid }
+            cover: { type: string, format: uuid }
+            recruiter: { type: string, format: uuid }
+        recruiterName:
+          type: string
+          readOnly: true
+          description: Chỉ hiển thị khi có ảnh nhà tuyển dụng.
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 6000
+        website:
+          type: string
+          description: Chuỗi rỗng hoặc URL HTTP/HTTPS
+          maxLength: 1000
+        contactEmail:
+          type: string
+          description: Chuỗi rỗng hoặc email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 40
+        verification:
+          type: string
+        cityId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
       additionalProperties: false
     CompanyPublic:
       type: object
       properties:
-        id: *a3
-        name: *a26
-        description: *a27
-        website: *a28
-        contactEmail: *a29
-        phone: *a30
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 6000
+        website:
+          type: string
+          description: Chuỗi rỗng hoặc URL HTTP/HTTPS
+          maxLength: 1000
+        contactEmail:
+          type: string
+          description: Chuỗi rỗng hoặc email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 40
         jobs:
           type: array
           items:
@@ -2163,10 +5920,19 @@ components:
     CatalogItem:
       type: object
       properties:
-        id: *a3
-        code: *a1
-        nameVi: *a1
-        nameEn: *a1
+        id:
+          type: string
+          format: uuid
+        region:
+          anyOf:
+            - type: string
+            - type: "null"
+        code:
+          type: string
+        nameVi:
+          type: string
+        nameEn:
+          type: string
       additionalProperties: false
     Catalogs:
       type: object
@@ -2181,35 +5947,54 @@ components:
             $ref: "#/components/schemas/CatalogItem"
         employmentTypes:
           type: array
-          items: *a1
+          items:
+            type: string
         workModes:
           type: array
-          items: *a1
+          items:
+            type: string
       additionalProperties: false
     JobInput:
       type: object
       properties:
-        title: &a31
+        questions:
+          type: array
+          items:
+            type: string
+            maxLength: 240
+            minLength: 1
+          maxItems: 5
+        requiredSkills:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+        requiredCertificate:
+          type: string
+          maxLength: 160
+        title:
           type: string
           maxLength: 200
-        description: &a32
+        description:
           type: string
           maxLength: 16000
-        requirements: &a33
+        requirements:
           type: string
           maxLength: 12000
-        benefits: &a34
+        benefits:
           type: string
           maxLength: 8000
-        categoryId: &a35
+        categoryId:
           anyOf:
-            - *a3
+            - type: string
+              format: uuid
             - type: "null"
-        cityId: &a36
+        cityId:
           anyOf:
-            - *a3
+            - type: string
+              format: uuid
             - type: "null"
-        employmentType: &a37
+        employmentType:
           anyOf:
             - type: string
               enum:
@@ -2217,7 +6002,7 @@ components:
                 - part_time
                 - internship
             - type: "null"
-        workMode: &a38
+        workMode:
           anyOf:
             - type: string
               enum:
@@ -2225,38 +6010,38 @@ components:
                 - hybrid
                 - remote
             - type: "null"
-        requiredExperience: &a39
+        requiredExperience:
           type: integer
           minimum: 0
           maximum: 50
-        salaryMin: &a40
+        salaryMin:
           anyOf:
             - type: integer
               minimum: 0
               maximum: 1000000000
             - type: "null"
-        salaryMax: &a41
+        salaryMax:
           anyOf:
             - type: integer
               minimum: 0
               maximum: 1000000000
             - type: "null"
-        address: &a42
+        address:
           type: string
           maxLength: 500
-        lat: &a43
+        lat:
           anyOf:
             - type: number
               minimum: -90
               maximum: 90
             - type: "null"
-        lng: &a44
+        lng:
           anyOf:
             - type: number
               minimum: -180
               maximum: 180
             - type: "null"
-        deadline: &a45
+        deadline:
           anyOf:
             - type: string
               format: date
@@ -2270,139 +6055,528 @@ components:
     JobPatch:
       type: object
       properties:
-        title: *a31
-        description: *a32
-        requirements: *a33
-        benefits: *a34
-        categoryId: *a35
-        cityId: *a36
-        employmentType: *a37
-        workMode: *a38
-        requiredExperience: *a39
-        salaryMin: *a40
-        salaryMax: *a41
-        address: *a42
-        lat: *a43
-        lng: *a44
-        deadline: *a45
+        questions:
+          type: array
+          items:
+            type: string
+            maxLength: 240
+            minLength: 1
+          maxItems: 5
+        requiredSkills:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+        requiredCertificate:
+          type: string
+          maxLength: 160
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 16000
+        requirements:
+          type: string
+          maxLength: 12000
+        benefits:
+          type: string
+          maxLength: 8000
+        categoryId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        cityId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        employmentType:
+          anyOf:
+            - type: string
+              enum:
+                - full_time
+                - part_time
+                - internship
+            - type: "null"
+        workMode:
+          anyOf:
+            - type: string
+              enum:
+                - onsite
+                - hybrid
+                - remote
+            - type: "null"
+        requiredExperience:
+          type: integer
+          minimum: 0
+          maximum: 50
+        salaryMin:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        salaryMax:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        address:
+          type: string
+          maxLength: 500
+        lat:
+          anyOf:
+            - type: number
+              minimum: -90
+              maximum: 90
+            - type: "null"
+        lng:
+          anyOf:
+            - type: number
+              minimum: -180
+              maximum: 180
+            - type: "null"
+        deadline:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
       additionalProperties: false
     Job:
       type: object
       properties:
-        id: *a3
-        title: *a31
-        description: *a32
-        requirements: *a33
-        benefits: *a34
-        categoryId: *a35
-        cityId: *a36
-        employmentType: *a37
-        workMode: *a38
-        requiredExperience: *a39
-        salaryMin: *a40
-        salaryMax: *a41
-        address: *a42
-        lat: *a43
-        lng: *a44
-        deadline: *a45
-        status: *a22
+        id:
+          type: string
+          format: uuid
+        featured:
+          type: boolean
+        questions:
+          type: array
+          items:
+            type: string
+            maxLength: 240
+            minLength: 1
+          maxItems: 5
+        requiredSkills:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+        requiredCertificate:
+          type: string
+          maxLength: 160
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 16000
+        requirements:
+          type: string
+          maxLength: 12000
+        benefits:
+          type: string
+          maxLength: 8000
+        categoryId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        cityId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        employmentType:
+          anyOf:
+            - type: string
+              enum:
+                - full_time
+                - part_time
+                - internship
+            - type: "null"
+        workMode:
+          anyOf:
+            - type: string
+              enum:
+                - onsite
+                - hybrid
+                - remote
+            - type: "null"
+        requiredExperience:
+          type: integer
+          minimum: 0
+          maximum: 50
+        salaryMin:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        salaryMax:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 1000000000
+            - type: "null"
+        address:
+          type: string
+          maxLength: 500
+        lat:
+          anyOf:
+            - type: number
+              minimum: -90
+              maximum: 90
+            - type: "null"
+        lng:
+          anyOf:
+            - type: number
+              minimum: -180
+              maximum: 180
+            - type: "null"
+        deadline:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+            - closed
         dueAt:
           anyOf:
-            - *a24
+            - type: string
+              format: date-time
             - type: "null"
         hidden:
           type: boolean
         publishedAt:
           anyOf:
-            - *a24
+            - type: string
+              format: date-time
             - type: "null"
-        createdAt: *a24
-        updatedAt: *a24
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
         company:
           type: object
           properties:
-            id: *a3
-            name: *a1
-            description: *a1
-            website: *a1
-            contactEmail: *a1
+            images:
+              type: object
+              readOnly: true
+              properties:
+                logo: { type: string, format: uuid }
+                cover: { type: string, format: uuid }
+                recruiter: { type: string, format: uuid }
+            recruiterName:
+              type: string
+              readOnly: true
+              description: Chỉ hiển thị khi có ảnh nhà tuyển dụng.
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            description:
+              type: string
+            website:
+              type: string
+            contactEmail:
+              type: string
           additionalProperties: false
         canApply:
           type: boolean
         distanceKm:
           type: number
-        hiddenReason: *a1
-        applicationCount: &a48
+        hiddenReason:
+          type: string
+        applicationCount:
           type: integer
-        ownerId: *a3
-        savedAt: *a24
+        ownerId:
+          type: string
+          format: uuid
+        savedAt:
+          type: string
+          format: date-time
       additionalProperties: false
     CV:
       type: object
       properties:
-        id: *a3
-        originalName: *a1
+        id:
+          type: string
+          format: uuid
+        generated:
+          type: boolean
+        originalName:
+          type: string
         size:
           type: integer
           minimum: 1
           maximum: 5242880
         archived:
           type: boolean
-        createdAt: *a24
+        createdAt:
+          type: string
+          format: date-time
       additionalProperties: false
     ApplicationInput:
       type: object
       properties:
-        cvId: *a3
+        reviewedCvId:
+          type: string
+          format: uuid
+        cvId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        responses:
+          type: array
+          items:
+            type: object
+            properties:
+              question:
+                type: string
+                maxLength: 240
+                minLength: 1
+              answer:
+                type: string
+                maxLength: 1500
+                minLength: 1
+            required:
+              - question
+              - answer
+            additionalProperties: false
+          maxItems: 5
+        profileRevision:
+          type: string
+          maxLength: 64
+        contact:
+          type: object
+          properties:
+            name:
+              type: string
+              maxLength: 120
+              minLength: 2
+            phone:
+              type: string
+              maxLength: 40
+          required:
+            - name
+            - phone
+          additionalProperties: false
+        expectedSource:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        certificateIds:
+          type: array
+          items:
+            type: string
+            format: uuid
         coverLetter:
           type: string
           maxLength: 6000
           default: ""
-      required:
-        - cvId
       additionalProperties: false
     CandidateSnapshot:
       type: object
-      description: Bản chụp user+profile lúc nộp, bất biến. Snapshot cũ không có skills hiển thị là chưa cung cấp; không điền
-        từ hồ sơ hiện tại.
+      description: Thông tin tài khoản và dữ liệu đã chọn khi nộp. Khi dùng CV tải lên, bỏ qua nội dung biểu mẫu riêng.
+        Snapshot cũ không có skills hiển thị là chưa cung cấp; không điền từ hồ sơ hiện tại.
       properties:
-        id: *a3
-        name: *a1
-        email: *a1
-        role: *a23
-        phone: *a1
-        bio: *a1
-        education: *a1
-        experience: *a1
-        skills: *a46
+        headline:
+          type: string
+          maxLength: 160
+        location:
+          type: string
+          maxLength: 160
+        portfolio:
+          type: string
+          maxLength: 500
+        projects:
+          type: string
+          maxLength: 3000
+        languages:
+          type: string
+          maxLength: 500
+        credentials:
+          type: string
+          maxLength: 1500
+        objective:
+          type: string
+          maxLength: 1000
+        activities:
+          type: string
+          maxLength: 2000
+        achievements:
+          type: string
+          maxLength: 1500
+        reviewedCvId:
+          type: string
+          format: uuid
+        responses:
+          type: array
+          items:
+            type: object
+            properties:
+              question:
+                type: string
+                maxLength: 240
+                minLength: 1
+              answer:
+                type: string
+                maxLength: 1500
+                minLength: 1
+            required:
+              - question
+              - answer
+            additionalProperties: false
+          maxItems: 5
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+            - candidate
+            - employer
+            - admin
+        source:
+          type: string
+        phone:
+          type: string
+        bio:
+          type: string
+        education:
+          type: string
+        experience:
+          type: string
+        skills:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          description: Danh sách theo thứ tự ưu tiên; chuẩn hóa NFC/khoảng trắng và bỏ trùng không phân biệt hoa thường. Không
+            dịch nội dung.
     ApplicationEvent:
       type: object
       properties:
-        id: *a3
+        id:
+          type: string
+          format: uuid
         fromStatus:
           anyOf:
-            - *a47
+            - type: string
+              enum:
+                - submitted
+                - reviewing
+                - interview_invited
+                - accepted
+                - rejected
+                - withdrawn
+                - hired
             - type: "null"
-        toStatus: *a47
-        note: *a1
-        createdAt: *a24
-        actorRole: *a23
+        toStatus:
+          type: string
+          enum:
+            - submitted
+            - reviewing
+            - interview_invited
+            - accepted
+            - rejected
+            - withdrawn
+            - hired
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        actorRole:
+          type: string
+          enum:
+            - candidate
+            - employer
+            - admin
       additionalProperties: false
     Application:
       type: object
       properties:
-        id: *a3
-        jobId: *a3
-        status: *a47
-        createdAt: *a24
-        updatedAt: *a24
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - submitted
+            - reviewing
+            - interview_invited
+            - accepted
+            - rejected
+            - withdrawn
+            - hired
+        viewedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        downloadedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        jobTitle:
+          type: string
+        companyName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
         jobSnapshot:
           $ref: "#/components/schemas/Job"
-        cvId: *a3
-        coverLetter: *a1
+        certificates:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+            additionalProperties: false
+        cvId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        coverLetter:
+          type: string
         candidateSnapshot:
           $ref: "#/components/schemas/CandidateSnapshot"
-        candidateId: *a3
+        candidateId:
+          type: string
+          format: uuid
         cv:
           anyOf:
             - $ref: "#/components/schemas/CV"
@@ -2415,15 +6589,27 @@ components:
     WithdrawnApplication:
       type: object
       properties:
-        id: *a3
-        jobId: *a3
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
         status:
           type: string
-          const: withdrawn
-        createdAt: *a24
-        updatedAt: *a24
-        jobTitle: *a1
-        companyName: *a1
+          enum:
+            - withdrawn
+            - rejected
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        jobTitle:
+          type: string
+        companyName:
+          type: string
       required:
         - id
         - jobId
@@ -2443,7 +6629,16 @@ components:
             - interview_invited
             - accepted
             - rejected
-        expectedStatus: *a47
+        expectedStatus:
+          type: string
+          enum:
+            - submitted
+            - reviewing
+            - interview_invited
+            - accepted
+            - rejected
+            - withdrawn
+            - hired
         note:
           type: string
           maxLength: 3000
@@ -2455,7 +6650,16 @@ components:
     Withdraw:
       type: object
       properties:
-        expectedStatus: *a47
+        expectedStatus:
+          type: string
+          enum:
+            - submitted
+            - reviewing
+            - interview_invited
+            - accepted
+            - rejected
+            - withdrawn
+            - hired
       required:
         - expectedStatus
       additionalProperties: false
@@ -2467,7 +6671,12 @@ components:
           enum:
             - published
             - closed
-        expectedStatus: *a22
+        expectedStatus:
+          type: string
+          enum:
+            - draft
+            - published
+            - closed
       required:
         - status
       additionalProperties: false
@@ -2495,24 +6704,38 @@ components:
     Report:
       type: object
       properties:
-        id: *a3
-        jobId: *a3
-        jobTitle: *a1
-        reporterId: *a3
-        reporterName: *a1
-        reason: *a1
-        description: *a1
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+        jobTitle:
+          type: string
+        reporterId:
+          type: string
+          format: uuid
+        reporterName:
+          type: string
+        reason:
+          type: string
+        description:
+          type: string
         status:
           type: string
           enum:
             - pending
             - dismissed
             - job_hidden
-        resolutionNote: *a1
-        createdAt: *a24
+        resolutionNote:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
         handledAt:
           anyOf:
-            - *a24
+            - type: string
+              format: date-time
             - type: "null"
       additionalProperties: false
     ReportAction:
@@ -2560,29 +6783,45 @@ components:
     AdminUser:
       type: object
       properties:
-        id: *a3
-        name: *a1
-        email: *a1
-        role: *a23
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+            - candidate
+            - employer
+            - admin
         status:
           type: string
           enum:
             - active
             - blocked
-        createdAt: *a24
+        createdAt:
+          type: string
+          format: date-time
       additionalProperties: false
     PageMeta:
       type: object
       properties:
-        page: *a48
-        pageSize: *a48
-        total: *a48
-        totalPages: *a48
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
       additionalProperties: false
     MapMeta:
       type: object
       properties:
-        totalMappable: *a48
+        totalMappable:
+          type: integer
         truncated:
           type: boolean
         limit:
@@ -2592,26 +6831,42 @@ components:
     Stats:
       type: object
       properties:
-        users: *a48
-        candidates: *a48
-        employers: *a48
-        jobs: *a48
-        activeJobs: *a48
-        applications: *a48
-        pendingReports: *a48
+        users:
+          type: integer
+        candidates:
+          type: integer
+        employers:
+          type: integer
+        jobs:
+          type: integer
+        activeJobs:
+          type: integer
+        applications:
+          type: integer
+        pendingReports:
+          type: integer
       additionalProperties: false
     SavedUnavailable:
       type: object
       properties:
-        id: *a3
+        id:
+          type: string
+          format: uuid
         unavailable:
           type: boolean
           const: true
-        status: *a22
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+            - closed
         canApply:
           type: boolean
           const: false
-        savedAt: *a24
+        savedAt:
+          type: string
+          format: date-time
       additionalProperties: false
   responses:
     Error400:
@@ -2627,7 +6882,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Error403:
-      description: FORBIDDEN, CSRF_INVALID hoặc ADMIN_PROTECTED
+      description: EMAIL_UNVERIFIED, FORBIDDEN, CSRF_INVALID hoặc ADMIN_PROTECTED
       content:
         application/json:
           schema:
@@ -2652,8 +6907,8 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Error422:
-      description: VALIDATION_ERROR, INVALID_PASSWORD, COMPANY_REQUIRED, COMPANY_INCOMPLETE, FILE_REQUIRED, INVALID_PDF,
-        FILE_TOO_LARGE, INVALID_UPLOAD
+      description: INVALID_CODE, CHALLENGE_FAILED, VALIDATION_ERROR, INVALID_PASSWORD, COMPANY_REQUIRED, COMPANY_INCOMPLETE,
+        FILE_REQUIRED, INVALID_PDF, FILE_TOO_LARGE, INVALID_UPLOAD
       content:
         application/json:
           schema:
@@ -2666,6 +6921,12 @@ components:
             $ref: "#/components/schemas/Error"
     Error500:
       description: INTERNAL_ERROR
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error503:
+      description: CAPTCHA_UNAVAILABLE, MAIL_UNAVAILABLE
       content:
         application/json:
           schema:

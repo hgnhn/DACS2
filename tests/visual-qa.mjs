@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { captchaText } from '../server/src/captcha.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(root, process.argv[2] || process.env.VISUAL_QA_OUTPUT || '.local/visual-qa');
@@ -32,8 +33,10 @@ async function login(context, email) {
   const csrf = await context.request.get('/api/v1/auth/csrf');
   if (!csrf.ok()) throw new Error(`CSRF endpoint failed: ${csrf.status()}`);
   const token = (await csrf.json()).data.token;
+  const challenge = await context.request.get('/api/v1/auth/challenge?action=login');
+  const {id} = (await challenge.json()).data;
   const response = await context.request.post('/api/v1/auth/login', {
-    headers: { 'X-CSRF-Token': token },
+    headers: { 'X-CSRF-Token': token, 'X-Challenge':captchaText(id) },
     data: { email, password: 'DemoPassword123!' },
   });
   if (!response.ok()) throw new Error(`Demo login ${email} failed: ${response.status()}`);

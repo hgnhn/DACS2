@@ -1,3 +1,5 @@
+import { verifyCompany } from './helpers.js';
+import { verifyMobile, randomMobile } from './helpers.js';
 import { test, expect } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,8 +91,9 @@ test('ordered skills and private PDF reader preserve snapshots, language and rev
       'C++',
       'Giao tiếp',
     ]);
-    const cv = await upload(candidate);
+    const cv = await upload(candidate, samplePdf(2, false, candidate.user));
     await page.reload();
+    await page.getByRole('button', { name: /Dùng CV có sẵn/ }).click();
     await expect(page.locator('.cv-quota')).toContainText('1/20');
     await noOverflow(page);
 
@@ -102,6 +105,7 @@ test('ordered skills and private PDF reader preserve snapshots, language and rev
       contactEmail: employer.email,
       phone: '0900000000',
     });
+    await verifyCompany(browser, employer.context.request);
     const job = await mutate(employer.context.request, 'POST', '/employer/jobs', {
       title: 'Frontend skills review',
       description: 'Fictional job',
@@ -112,13 +116,31 @@ test('ordered skills and private PDF reader preserve snapshots, language and rev
       workMode: 'remote',
       requiredExperience: 0,
       deadline: '2099-12-31',
-      status: 'published',
+      status: 'draft',
     });
+    const order = await mutate(employer.context.request, 'POST', '/payment-orders', {
+      jobId: job.id,
+      plan: 'standard',
+    });
+    await mutate(employer.context.request, 'POST', '/payment-orders/' + order.id + '/simulate', {
+      paid: true,
+    });
+    const { profileRevision } = (
+      await (await candidate.context.request.get('/api/v1/me/profile')).json()
+    ).data;
+    const phone = randomMobile();
+    await verifyMobile(candidate.context.request, phone);
     const application = await mutate(
       candidate.context.request,
       'POST',
       `/jobs/${job.id}/applications`,
-      { cvId: cv.id, coverLetter: 'Fictional private letter' },
+      {
+        cvId: cv.id,
+        reviewedCvId: cv.id,
+        contact: { name: candidate.user.name, phone },
+        profileRevision,
+        coverLetter: 'Fictional private letter',
+      },
     );
     await mutate(candidate.context.request, 'PATCH', '/me/profile', {
       skills: ['Changed after applying'],
@@ -127,15 +149,10 @@ test('ordered skills and private PDF reader preserve snapshots, language and rev
     await ep.goto('/employer/applications');
     const row = ep.locator('.application-row').filter({ hasText: candidate.user.name });
     await expect(row.locator('.job-title')).toHaveText(candidate.user.name);
-    await expect(row.locator('.skills-list')).toContainText('SQL');
-    await expect(row.locator('.skills-list')).not.toContainText('Changed after applying');
+    // This uploaded fixture has no labelled skills. Never leak unrelated form tags.
+    await expect(row.locator('.skills-list')).toHaveCount(0);
     await ep.goto(`/employer/applications/${application.id}`);
-    await expect(ep.locator('.candidate-overview .skills-list li')).toHaveText([
-      'SQL',
-      'React',
-      'C++',
-      'Giao tiếp',
-    ]);
+    await expect(ep.locator('.candidate-overview .skills-list li')).toHaveCount(0);
     await field(ep, 'Trạng thái').selectOption('reviewing');
     await ep.getByLabel('Lời nhắn', { exact: true }).fill('Review draft stays here');
     await ep.getByRole('button', { name: 'Xem CV', exact: true }).click();
@@ -231,6 +248,7 @@ test('CV reader handles one page, scans, password, corruption, network and acces
   const candidate = await account(browser, 'candidate', 'pdf-errors', options(info));
   try {
     const cv = await upload(candidate, samplePdf(1), 'One-page.pdf');
+    await mutate(candidate.context.request, 'PUT', '/me/profile/source', { cvId: cv.id });
     const page = candidate.page;
     await page.goto('/candidate/profile');
     const target = `**/api/v1/me/cvs/${cv.id}/download`;

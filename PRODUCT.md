@@ -1,5 +1,11 @@
 # Sản phẩm
 
+## Phiên bản 2.0
+
+Xem [quy trình vận hành và giới hạn](docs/jobradius-2.md). Hỗ trợ hồ sơ chờ việc tự nguyện, lời mời qua tin trả phí, đề xuất bằng từ điển và E5 cục bộ, kiểm duyệt theo địa bàn, tạo CV và nhập PDF có lớp chữ. Email và thanh toán trong bản trình diễn dùng mô phỏng. Các ràng buộc phiên bản cũ về quyền xem hồ sơ, tạo CV và thanh toán bên dưới chỉ áp dụng cho bản 1.0.
+
+## Bản 1.0
+
 Tên dự án: **JobRadius** — **Job Search and Recruitment by Location**. Tên trước đây: ViệcGần. Job là việc làm, Radius là bán kính; tên thể hiện việc tìm/lọc tuyển dụng quanh một vị trí. [So sánh LinkedIn](docs/linkedin-comparison.md) phân biệt chức năng chung và trọng tâm của đồ án.
 
 <!-- impeccable:product-schema 1 -->

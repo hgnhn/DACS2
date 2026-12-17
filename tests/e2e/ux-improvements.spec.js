@@ -1,7 +1,8 @@
+import { captchaText } from '../../server/src/captcha.js';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { field, language, password } from './helpers.js';
+import { field, language, password, openLogin } from './helpers.js';
 
 const summary = (page) => page.locator('.applied-search-summary');
 const chips = (page) => summary(page).locator('.search-criterion');
@@ -76,12 +77,25 @@ test('job application returns to the job after switching login/register and crea
   expect(new URL(page.url()).searchParams.get('next')).toBe(destination);
   await page.locator('.auth-switch').getByRole('link', { name: 'Đăng nhập', exact: true }).click();
   expect(new URL(page.url()).searchParams.get('next')).toBe(destination);
+  const challenge = page.waitForResponse((r) => r.url().endsWith('/auth/challenge') && r.ok());
   await page.locator('.auth-switch').getByRole('link', { name: 'Đăng ký', exact: true }).click();
   const email = `ux-return-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.local`;
   await field(page, 'Họ và tên').fill('UX Candidate Test');
   await field(page, 'Email').fill(email);
   await field(page, 'Mật khẩu').fill(password);
+  const puzzle = page.locator('[name=challenge]');
+  await expect(puzzle).toBeVisible();
+  await puzzle.fill(captchaText((await (await challenge).json()).data.id));
   await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  await expect(page).toHaveURL(/verify-email/);
+  await expect(page.getByText(email, { exact: true }).first()).toBeVisible();
+  await expect(page.locator('[name=code]')).toHaveValue('');
+  await expect(page.getByRole('button', { name: /Gửi lại mã/ })).toBeDisabled();
+  await page.reload();
+  await page.locator('.demo-inbox summary').click();
+  const otp = await page.locator('.demo-inbox strong').innerText();
+  await page.locator('[name=code]').fill(otp);
+  await page.getByRole('button', { name: 'Xác minh email', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${job.id}$`));
   await expect(page.getByRole('button', { name: 'Ứng tuyển', exact: true })).toBeEnabled();
   const user = (await page.request.get('/api/v1/auth/me').then((response) => response.json())).data;
@@ -98,7 +112,7 @@ for (const [name, next] of [
     context,
   }) => {
     await context.route('https://example.invalid/**', (route) => route.abort());
-    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await openLogin(page, `/login?next=${encodeURIComponent(next)}`);
     const switchLink = page
       .locator('.auth-switch')
       .getByRole('link', { name: 'Đăng ký', exact: true });

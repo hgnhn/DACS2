@@ -1,0 +1,355 @@
+.modal.apply-dialog {
+  width: 690px;
+  max-width: calc(100vw - 26px);
+  padding: 24px 28px 0;
+  overflow-wrap: anywhere;
+}
+.apply-dialog .modal-heading {
+  margin-bottom: 8px;
+}
+.apply-job {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+.apply-job strong {
+  color: var(--accent-hover);
+}
+.apply-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  margin: 23px 0 25px;
+  list-style: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.apply-progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: auto;
+}
+.apply-progress li:last-child {
+  flex: none;
+}
+.apply-progress li:not(:last-child):after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.apply-progress li > span {
+  border: 1px solid var(--line);
+  background: #f7fafa;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  font-size: 0.85rem;
+}
+.apply-progress .reached {
+  color: var(--accent-hover);
+}
+.apply-progress .reached > span {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+.apply-progress [aria-current] > span {
+  box-shadow: 0 0 0 4px #087e7915;
+}
+.apply-dialog h3 {
+  font-size: 1.07rem;
+  outline: 0;
+  margin: 0 0 5px;
+}
+.apply-dialog .field-hint {
+  margin: 4px 0 12px;
+}
+.apply-options,
+.apply-details {
+  display: grid;
+  gap: 10px;
+  margin: 15px 0;
+}
+.apply-choice {
+  background: white;
+  display: flex;
+  align-items: center;
+  padding: 14px;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.apply-choice.selected {
+  background: #f0faf7;
+  border-color: var(--accent);
+}
+.apply-choice > label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  flex: 1;
+  cursor: pointer;
+  min-width: 0;
+}
+.apply-choice input[type='radio'],
+.apply-cert input[type='checkbox'] {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.apply-choice svg,
+.cv-drop svg {
+  flex: none;
+  color: var(--accent-hover);
+}
+.apply-choice label > span > span {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.apply-choice small {
+  margin-left: 6px;
+  display: inline-block;
+  color: var(--accent-hover);
+  font-size: 0.76rem;
+  background: #d8f1e9;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.apply-choice strong {
+  font-weight: 650;
+  font-size: 0.96rem;
+}
+.apply-choice .cv-preview-trigger,
+.apply-choice > a {
+  flex: none;
+  color: var(--accent-hover);
+  font-size: 0.86rem;
+  min-height: 35px;
+  padding: 5px 10px;
+}
+.apply-choice .cv-preview-trigger {
+  margin-left: auto;
+}
+.apply-choice.incomplete label {
+  cursor: default;
+  color: var(--muted);
+}
+.apply-cert {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.apply-cert legend,
+.apply-details > label {
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+.apply-cert label,
+.cv-drop > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.apply-details textarea {
+  font-weight: 400;
+  margin-top: 5px;
+}
+.apply-details input[readonly] {
+  background: #f5f8f8;
+}
+.apply-nav {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  margin-top: 21px;
+  z-index: 1;
+}
+.apply-review {
+  margin-top: 16px;
+}
+.apply-review dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 16px;
+}
+.apply-review dd {
+  white-space: pre-wrap;
+  margin: 3px 0 10px;
+}
+.apply-review .field-hint {
+  background: var(--subtle);
+  padding: 12px;
+  border-radius: 8px;
+}
+.cv-drop {
+  min-width: 0;
+}
+.apply-dialog .cv-drop,
+.cv-drop.dragging {
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  padding: 14px;
+  background: #f2faf9;
+  margin: 0 0 12px;
+}
+.cv-drop > div:first-child {
+  font-weight: 600;
+  color: var(--accent-hover);
+  font-size: 0.95rem;
+  margin-top: 0;
+}
+.cv-drop input {
+  max-width: 100%;
+  min-width: 0;
+}
+.apply-otp {
+  border: 1px solid #beddd9;
+  border-radius: 12px;
+  background: #f4fbfa;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+.apply-otp strong,
+.otp-ok,
+.otp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-hover);
+}
+.apply-otp p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.apply-otp output {
+  letter-spacing: 0.1em;
+}
+.otp-actions {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.otp-actions label {
+  flex: 1;
+  min-width: 130px;
+}
+.otp-actions input {
+  letter-spacing: 0.14em;
+  width: 100%;
+}
+.otp-ok {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.readback {
+  border-left: 3px solid var(--accent);
+  margin: 18px 0;
+  padding: 12px 16px;
+  background: #eaf6f4;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.readback pre {
+  font: inherit;
+  white-space: pre-wrap;
+  max-height: 14em;
+  overflow: auto;
+}
+.readback summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.readback .field-hint {
+  margin: 8px 0;
+}
+.application-history .activity time {
+  display: block;
+}
+.application-history .activity strong {
+  font-size: 0.88rem;
+  color: var(--accent-hover);
+}
+.screening-responses dt {
+  font-weight: 600;
+}
+.screening-responses dd {
+  margin: 5px 0 16px;
+  white-space: pre-wrap;
+}
+@media (max-width: 560px) {
+  .modal.apply-dialog {
+    padding: 18px 15px 0;
+    max-height: calc(100dvh - 22px);
+  }
+  .apply-dialog .modal-heading h2 {
+    font-size: 1.2rem;
+  }
+  .apply-options,
+  .apply-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apply-choice,
+  .apply-choice > label {
+    gap: 8px;
+  }
+  .apply-choice {
+    padding: 11px 9px;
+  }
+  .apply-choice > label > svg {
+    display: none;
+  }
+  .apply-choice .cv-preview-trigger,
+  .apply-choice > a {
+    font-size: 0.8rem;
+    padding: 5px 6px;
+  }
+  .apply-choice .cv-preview-trigger svg {
+    display: none;
+  }
+  .apply-progress {
+    font-size: 0.78rem;
+    gap: 6px;
+    margin: 17px 0;
+  }
+  .apply-progress li {
+    gap: 5px;
+  }
+  .apply-progress li > span {
+    width: 22px;
+    height: 22px;
+    font-size: 0.75rem;
+  }
+  .apply-nav {
+    padding: 12px 0;
+  }
+  .apply-dialog .button {
+    width: auto;
+  }
+  .apply-job {
+    display: grid;
+  }
+}

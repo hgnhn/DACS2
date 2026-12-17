@@ -2,6 +2,182 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 // One paired source makes missing language entries visible and testable.
 export const messages = {
+  sponsoredJob: ['Tin quảng bá', 'Sponsored'],
+  noInvites: ['Chưa có lời mời', 'No invitations'],
+  inviteHelp: [
+    'Khi doanh nghiệp mời ứng tuyển, bạn có thể xem tin trước khi chia sẻ CV.',
+    'When invited, review the job before sharing your CV.',
+  ],
+  error_MATCH_NOT_READY: [
+    'Bật đề xuất rồi thêm kỹ năng, hồ sơ hoặc CV trước khi quét.',
+    'Enable recommendations and add skills, profile details or a CV before scanning.',
+  ],
+  noMatches: ['Chưa có việc phù hợp', 'No matches yet'],
+  matchHelp: [
+    'Thử điều chỉnh kỹ năng hoặc khu vực. Các tin đã nộp và đã bỏ qua được ẩn.',
+    'Try editing your skills or location. Applied and dismissed jobs are hidden.',
+  ],
+  openWork: ['Hồ sơ chờ việc', 'Open to work'],
+  directory: ['Tìm ứng viên', 'Find talent'],
+  operations: ['Điều hành', 'Operations'],
+  checkout: ['Thanh toán đăng tin', 'Post a job'],
+  questions: ['Câu hỏi cho ứng viên', 'Screening questions'],
+  questionLimit: [
+    'Tối đa 5 câu, mỗi dòng một câu, tối đa 240 ký tự. Ứng viên cần trả lời tất cả.',
+    'Up to 5 questions, one per line, 240 characters each. All answers are required.',
+  ],
+  error_QUESTIONS_CHANGED: [
+    'Câu hỏi đã thay đổi. Hãy tải lại tin và kiểm tra trước khi gửi.',
+    'Questions changed. Reload the job and review your answers.',
+  ],
+  error_INVALID_DOCX: [
+    'Không đọc được DOCX. Thử lưu thành PDF rồi tải lại.',
+    'Unreadable DOCX. Save as PDF and retry.',
+  ],
+  error_INVALID_UPLOAD_CV: [
+    'Chọn PDF, DOCX, JPG hoặc PNG đến 5 MiB.',
+    'Choose PDF, DOCX, JPG or PNG up to 5 MiB.',
+  ],
+  application_viewed: ['Đã xem đơn', 'Application viewed'],
+  cv_downloaded: ['Đã tải CV', 'CV downloaded'],
+  hired: ['Đã nhận việc', 'Employment confirmed'],
+  confirmHire: ['Xác nhận nhận việc', 'Confirm employment'],
+  hireHint: [
+    'Chỉ xác nhận khi bạn đã đồng ý nhận việc. Nhà tuyển dụng sẽ được thông báo. Thao tác này không thể hoàn tác.',
+    'Confirm only if you have agreed to take this job. The employer will be notified. This cannot be undone.',
+  ],
+  requiredSkills: ['Kỹ năng bắt buộc, cách nhau bằng dấu phẩy', 'Required skills, comma separated'],
+  requiredCertificate: ['Chứng chỉ bắt buộc', 'Required certificate'],
+  generatedCV: ['PDF từ hồ sơ đã lưu', 'PDF from saved profile'],
+  shareDocs: ['Chọn minh chứng muốn gửi', 'Select evidence to share'],
+  redacted: [
+    'Hồ sơ đã kết thúc. Dữ liệu riêng tư đã được ẩn.',
+    'Application closed. Private details are hidden.',
+  ],
+  error_EMAIL_UNVERIFIED: [
+    'Vui lòng xác minh email để tiếp tục.',
+    'Verify your email to continue.',
+  ],
+  error_COMPANY_UNVERIFIED: [
+    'Xác minh doanh nghiệp trong trang Công ty để tiếp tục.',
+    'Verify your company on the company page.',
+  ],
+  error_INVALID_IMAGE: [
+    'Chọn ảnh JPG hoặc PNG hợp lệ, tối đa 20 megapixel.',
+    'Select a valid JPG or PNG up to 20 megapixels.',
+  ],
+  error_PDF_TOO_LONG: [
+    'CV quá dài để chuyển đổi. Hãy tải bản gốc.',
+    'CV too long to convert. Download the original.',
+  ],
+  error_SOURCE_CHANGED: [
+    'Bạn đã đổi hồ sơ ứng tuyển. Tải lại trang để kiểm tra trước khi gửi.',
+    'Your application source changed. Reload before submitting.',
+  ],
+  error_CV_IDENTITY_MISMATCH: [
+    'Thông tin CV chưa khớp. Kiểm tra họ tên, email đã xác minh và số điện thoại rồi tải bản đã sửa.',
+    'CV details do not match. Check your name, verified email and phone, then upload a corrected file.',
+  ],
+  mobileRequired: [
+    'Nhập số di động Việt Nam gồm 10 chữ số hoặc dùng đầu +84.',
+    'Enter a Vietnamese mobile number, starting with 0 or +84.',
+  ],
+  error_PHONE_UNVERIFIED: [
+    'Hãy xác minh số điện thoại trên đơn rồi gửi lại.',
+    'Verify the phone number on this application and try again.',
+  ],
+  error_SMS_UNAVAILABLE: [
+    'Chưa thể gửi SMS. Vui lòng thử lại sau.',
+    'SMS delivery is unavailable. Please try again later.',
+  ],
+  phoneMismatch: [
+    'Số này khác số đã lưu. Hãy sửa số điện thoại hoặc cập nhật hồ sơ trước khi nộp.',
+    'This number differs from your saved phone. Correct the number or update your profile before applying.',
+  ],
+  invalidPhone: [
+    'Nhập số điện thoại hợp lệ từ 8 đến 15 chữ số.',
+    'Enter a valid phone number with 8 to 15 digits.',
+  ],
+  error_CV_INCOMPLETE: [
+    'Có trang chưa đọc được. Tải bản rõ hơn hoặc dùng hồ sơ tự tạo.',
+    'Some pages could not be read. Upload a clearer CV or use the profile builder.',
+  ],
+  error_CV_REVIEW_REQUIRED: [
+    'Kiểm tra và xác nhận đúng tệp CV trước khi gửi.',
+    'Review and confirm the selected file first.',
+  ],
+  headline: ['Vị trí ứng tuyển', 'Target position'],
+  locationResume: ['Nơi ở hiện tại', 'Current location'],
+  portfolio: ['Website hoặc portfolio', 'Website or portfolio'],
+  projects: ['Dự án tiêu biểu', 'Selected projects'],
+  companyRecruiter: ['Nhà tuyển dụng', 'Recruiter'],
+  objective: ['Mục tiêu nghề nghiệp', 'Career objective'],
+  activities: ['Hoạt động và tình nguyện', 'Activities and volunteering'],
+  languages: ['Ngoại ngữ', 'Languages'],
+  credentials: ['Chứng chỉ và bằng cấp', 'Certificates and qualifications'],
+  achievements: ['Thành tích và giải thưởng', 'Achievements and awards'],
+  error_NO_TEXT: [
+    'Không đọc được chữ trong CV. Bạn vẫn có thể tải bản PDF gốc.',
+    'No readable text found. You can still download the original PDF.',
+  ],
+  error_PROFILE_INCOMPLETE: [
+    'Lưu số điện thoại và ít nhất một kỹ năng. Khi đăng hồ sơ, hãy chọn địa bàn.',
+    'Save your phone and at least one skill. Select a city to publish.',
+  ],
+  error_PAYMENT_REQUIRED: [
+    'Cần tin đang hoạt động đã thanh toán.',
+    'Choose a paid active vacancy.',
+  ],
+  error_CHALLENGE_FAILED: [
+    'CAPTCHA sai hoặc hết hạn. Hãy thử lại với mã mới.',
+    'CAPTCHA invalid or expired. Try the new challenge.',
+  ],
+  error_CAPTCHA_UNAVAILABLE: [
+    'Không tải được CAPTCHA. Chọn Đổi mã để thử lại.',
+    'CAPTCHA unavailable. Select Refresh to retry.',
+  ],
+  error_ADMIN_PASSWORD_MISMATCH: ['Hai mật khẩu chưa khớp.', 'Passwords do not match.'],
+  error_SHIFT_TIME: [
+    'Ca cần kết thúc trong tương lai, kéo dài tối đa 24 giờ và bắt đầu trong vòng 180 ngày.',
+    'Choose a shift of up to 24 hours, starting within 180 days and ending in the future.',
+  ],
+  error_SHIFT_OVERLAP: [
+    'Trùng ca của người này. Chưa lưu ca nào trong lần tạo này.',
+    'Overlapping shifts for this person. No shifts were added.',
+  ],
+  error_RECOVERY_STALE: [
+    'Yêu cầu đã thay đổi hoặc hết hạn. Hãy tải lại.',
+    'Request changed or expired. Please refresh.',
+  ],
+  error_MFA_SUSPENDED: [
+    'Thiết bị cũ đã bị ngắt. Tiếp tục khôi phục qua email.',
+    'The old device was disabled. Continue recovery via email.',
+  ],
+  error_MFA_INVALID: [
+    'Mã không hợp lệ hoặc đã dùng. Hãy kiểm tra giờ trên điện thoại và dùng mã mới.',
+    'Invalid or reused code. Check your device clock and enter a fresh code.',
+  ],
+  error_MFA_EXPIRED: [
+    'Phiên xác thực hết hạn. Hãy đăng nhập lại.',
+    'Verification expired. Sign in again.',
+  ],
+  error_INVITE_INVALID: [
+    'Lời mời đã dùng hoặc hết hạn. Hãy yêu cầu người bổ nhiệm gửi lại.',
+    'Invitation invalid or expired. Request a new invitation.',
+  ],
+  error_SELF_APPROVAL: [
+    'Cần một quản trị viên tối cao khác duyệt.',
+    'Another root admin must review this request.',
+  ],
+  error_REVIEW_PENDING: ['Đã có đề xuất đang chờ duyệt.', 'There is a pending request.'],
+  error_INVALID_CODE: [
+    'Mã sai hoặc hết hạn. Hãy kiểm tra lại hoặc lấy mã mới.',
+    'Invalid or expired code. Check the code or request another.',
+  ],
+  error_ORDER_STALE: ['Tin đã thay đổi. Hãy tạo lại đơn.', 'Job changed. Create another order.'],
+  error_PAYMENTS_DISABLED: ['Chưa kết nối cổng thanh toán thật.', 'Live payments are unavailable.'],
+  error_SCAN_FAILED: ['Không thể kiểm tra an toàn tệp.', 'File scan failed.'],
+  error_MAIL_UNAVAILABLE: ['Dịch vụ email chưa sẵn sàng.', 'Email service is unavailable.'],
   unsavedChanges: ['Thay đổi chưa lưu', 'Unsaved changes'],
   unsavedChangesHelp: [
     'Nếu rời trang, bạn sẽ mất các thay đổi chưa lưu.',
@@ -10,10 +186,7 @@ export const messages = {
   keepEditing: ['Tiếp tục chỉnh sửa', 'Keep editing'],
   discardAndLeave: ['Bỏ thay đổi và rời trang', 'Discard changes and leave'],
   restoreCV: ['Dùng lại CV', 'Restore CV'],
-  cvRestored: [
-    'Đã dùng lại CV. Bạn có thể chọn CV này khi ứng tuyển.',
-    'CV restored. You can select it when applying.',
-  ],
+  cvRestored: ['Đã khôi phục CV.', 'CV restored.'],
   jobFilterPages: [
     'Danh sách tin tuyển dụng, trang {{page}} / {{total}}',
     'Job postings, page {{page}} / {{total}}',
@@ -112,8 +285,8 @@ export const messages = {
     'Log in to continue your application. You will return to the job posting after signing in.',
   ],
   registerApplyIntro: [
-    'Tạo tài khoản để tiếp tục ứng tuyển. Sau khi đăng ký, bạn sẽ quay lại tin tuyển dụng.',
-    'Create an account to continue your application. You will return to the job posting after signing up.',
+    'Tạo tài khoản để tiếp tục ứng tuyển. Sau khi xác minh email, bạn sẽ quay lại tin tuyển dụng.',
+    'Create an account to continue your application. You will return to the job posting after verifying your email.',
   ],
   demoAccountHelp: [
     'Chọn vai trò để thử luồng tương ứng. Sao chép thông tin rồi nhập vào biểu mẫu.',
@@ -213,7 +386,7 @@ export const messages = {
   searchJobs: ['Tìm việc', 'Find jobs'],
   savedJobs: ['Việc đã lưu', 'Saved jobs'],
   applications: ['Hồ sơ đã nộp', 'Applications'],
-  profile: ['Hồ sơ & CV', 'Profile & CVs'],
+  profile: ['Hồ sơ ứng tuyển', 'Application profile'],
   company: ['Công ty', 'Company'],
   manageJobs: ['Tin tuyển dụng', 'Job postings'],
   candidates: ['Ứng viên', 'Candidates'],
@@ -357,7 +530,10 @@ export const messages = {
     'Nhập địa chỉ website bắt đầu bằng http:// hoặc https://.',
     'Enter a website URL starting with http:// or https://.',
   ],
-  invalidFile: ['Chọn file PDF không quá 5 MiB.', 'Choose a PDF file up to 5 MiB.'],
+  invalidFile: [
+    'Chọn PDF, DOCX, JPG hoặc PNG tối đa 5 MiB.',
+    'Choose a PDF, DOCX, JPG or PNG up to 5 MiB.',
+  ],
   invalidRange: [
     'Giá trị tối thiểu không được vượt quá tối đa.',
     'The minimum must not exceed the maximum.',
@@ -388,8 +564,8 @@ export const messages = {
     'Continue your search or manage your recruitment.',
   ],
   registerIntro: [
-    'Tạo tài khoản để lưu việc, gửi CV hoặc đăng tuyển.',
-    'Create an account to save jobs, apply or hire.',
+    'Hoàn thành CAPTCHA rồi xác minh email bằng mã 6 chữ số.',
+    'Complete the CAPTCHA, then verify your email with a six-digit code.',
   ],
   noAccount: ['Chưa có tài khoản?', 'New here?'],
   hasAccount: ['Đã có tài khoản?', 'Already have an account?'],
@@ -448,23 +624,29 @@ export const messages = {
   other: ['Lý do khác', 'Other'],
   sendReport: ['Gửi báo cáo', 'Submit report'],
   reportSent: ['Đã gửi báo cáo để quản trị viên xem xét.', 'Your report was sent for review.'],
+  previewExport: ['Xem trước PDF', 'Preview PDF'],
+  saveAndUse: ['Lưu và dùng hồ sơ này', 'Save and use profile'],
+  error_SKILLS_PENDING: [
+    'Nhấn Enter hoặc Thêm để lưu kỹ năng đang nhập.',
+    'Press Enter or Add to confirm the pending skill.',
+  ],
   profileIntro: [
-    'Thông tin này được chụp lại khi bạn nộp đơn. Sửa hồ sơ không thay đổi các đơn cũ.',
-    'These details are captured when you apply. Updating your profile does not change past applications.',
+    'Mỗi đơn chỉ gửi một bản. Nếu đã có CV, bạn có thể tải lên và bỏ qua biểu mẫu. Các đơn cũ giữ nguyên.',
+    'Send one document per application. If you already have a CV, upload it and skip the form. Past applications stay unchanged.',
   ],
   bio: ['Giới thiệu bản thân', 'About you'],
   education: ['Học vấn', 'Education'],
   experienceDetails: ['Kinh nghiệm làm việc', 'Work experience'],
   cvs: ['CV của bạn', 'Your CVs'],
   uploadCV: ['Tải CV lên', 'Upload CV'],
-  cvFile: ['CV PDF', 'PDF CV'],
+  cvFile: ['Tệp CV', 'CV file'],
   cvHelp: [
-    'Chỉ PDF, tối đa 5 MiB. Mỗi lần tải lên tạo một bản mới.',
-    'PDF only, up to 5 MiB. Each upload creates a new version.',
+    'Bản tải lên sẽ là mặc định. Chấp nhận PDF, DOCX, JPG và PNG đến 5 MiB. Ảnh được chuyển thành PDF. Với DOCX, chỉ phần chữ được giữ lại trong bản PDF. Hãy xem trước để kiểm tra.',
+    'Uploads become your default. PDF, DOCX, JPG and PNG up to 5 MiB. Images and DOCX text are converted to PDF. Preview before applying.',
   ],
   archive: ['Lưu trữ', 'Archive'],
   archived: ['Đã lưu trữ', 'Archived'],
-  activeCV: ['Đang sử dụng', 'Available'],
+  activeCV: ['Đang sử dụng', 'In use'],
   download: ['Tải xuống', 'Download'],
   archiveHelp: [
     'CV đã lưu trữ vẫn được giữ trong đơn cũ và không thể chọn cho đơn mới.',
@@ -472,20 +654,21 @@ export const messages = {
   ],
   emptyCV: ['Bạn chưa có CV', 'No CVs yet'],
   emptyCVHelp: [
-    'Tải lên một bản PDF để sẵn sàng ứng tuyển.',
-    'Upload a PDF to get ready to apply.',
+    'Tạo CV từ hồ sơ hoặc chọn PDF có sẵn.',
+    'Generate a CV from your profile or upload an existing PDF.',
   ],
   selectCV: ['Chọn CV', 'Choose a CV'],
   selectCVHelp: [
-    'Nhà tuyển dụng sẽ nhận đúng bản CV và hồ sơ hiện tại của bạn.',
-    'The employer receives this CV version and your current profile.',
+    'Nhà tuyển dụng sẽ nhận bản này cùng thông tin liên hệ của bạn.',
+    'The employer will receive this version and your contact details.',
   ],
   coverLetter: ['Lời nhắn ứng tuyển', 'Cover letter'],
   optional: ['Không bắt buộc', 'Optional'],
   sendApplication: ['Gửi hồ sơ', 'Submit application'],
+  viewApplication: ['Xem đơn đã nộp', 'View application'],
   applied: ['Đã gửi hồ sơ thành công.', 'Application submitted.'],
   noActiveCV: ['Cần có một CV chưa lưu trữ để ứng tuyển.', 'You need an available CV to apply.'],
-  manageCV: ['Quản lý CV', 'Manage CVs'],
+  manageCV: ['Đổi hồ sơ ứng tuyển', 'Change application profile'],
   savedIntro: ['Giữ những cơ hội bạn muốn xem lại.', 'Keep opportunities you want to return to.'],
   emptySaved: ['Bạn chưa lưu công việc nào', 'No saved jobs yet'],
   emptySavedHelp: [
@@ -610,9 +793,13 @@ export const messages = {
   blocked: ['Bị khóa', 'Blocked'],
   block: ['Khóa tài khoản', 'Block account'],
   unblock: ['Mở khóa', 'Unblock'],
+  accountProposed: [
+    'Đã chuyển đề xuất sang hàng chờ của quản trị viên tối cao khác.',
+    'Sent to another root administrator for review.',
+  ],
   blockHelp: [
-    'Khóa tài khoản sẽ kết thúc quyền sử dụng các phiên đăng nhập hiện tại.',
-    'Blocking ends access for the account’s current sessions.',
+    'Cần một quản trị viên tối cao khác phê duyệt trong mục Điều hành. Tài khoản giữ nguyên trạng thái đến khi đề xuất được duyệt.',
+    'Another root administrator must approve this in Operations. Access stays unchanged until then.',
   ],
   confirm: ['Xác nhận', 'Confirm'],
   adminReportsIntro: [
@@ -654,10 +841,13 @@ export const messages = {
   ],
   error_JOB_CLOSED: ['Tin đã đóng và không nhận hồ sơ.', 'This job is closed to applications.'],
   error_CV_TOO_LARGE: [
-    'CV vượt quá 5 MiB. Chọn file nhỏ hơn.',
-    'The CV exceeds 5 MiB. Choose a smaller file.',
+    'Tệp vượt quá 5 MiB. Chọn tệp nhỏ hơn.',
+    'This file exceeds 5 MiB. Choose a smaller file.',
   ],
-  error_CV_INVALID: ['CV cần là file PDF hợp lệ.', 'The CV must be a valid PDF.'],
+  error_CV_INVALID: [
+    'Chọn tệp PDF, DOCX, JPG hoặc PNG hợp lệ.',
+    'Choose a valid PDF, DOCX, JPG or PNG.',
+  ],
   error_CV_QUOTA_EXCEEDED: [
     'Đã đạt giới hạn lưu trữ CV của tài khoản.',
     'Your account has reached its CV storage limit.',

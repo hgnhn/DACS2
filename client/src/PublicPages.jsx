@@ -13,6 +13,8 @@ import {
 import { api, refreshCsrf } from './api.js';
 import {
   ActionForm,
+  CompanyLogo,
+  companyImageUrl,
   Badge,
   EnumSelect,
   Field,
@@ -27,71 +29,12 @@ import {
   useFormat,
   useResource,
 } from './shared.jsx';
+import { Captcha } from './Registration.jsx';
 import MapView from './MapView.jsx';
 import { authSuccessPath, authSwitchPath, isJobNext, safeAuthNext } from './authNavigation.js';
 
-function ApplyModal({ job, onClose, onSuccess }) {
-  const { t } = useTranslation();
-  const cvs = useResource('/me/cvs');
-  const available = (cvs.data || []).filter((cv) => !cv.archived);
-  return (
-    <Modal title="apply" onClose={onClose}>
-      <p className="modal-intro">
-        {job.title} · {job.company?.name}
-      </p>
-      <ResourceState resource={cvs} emptyTitle="emptyCV" emptyHelp="emptyCVHelp">
-        <>
-          {available.length ? (
-            <ActionForm
-              submit="sendApplication"
-              successMessage={null}
-              onSubmit={(values) =>
-                api(`/jobs/${job.id}/applications`, {
-                  method: 'POST',
-                  body: { cvId: values.cvId, coverLetter: values.coverLetter },
-                })
-              }
-              onSuccess={onSuccess}
-            >
-              {({ errors }) => (
-                <>
-                  <Field
-                    name="cvId"
-                    label="selectCV"
-                    as="select"
-                    required
-                    error={errors.cvId}
-                    hint="selectCVHelp"
-                  >
-                    <option value="">{t('selectCV')}</option>
-                    {available.map((cv) => (
-                      <option value={cv.id} key={cv.id}>
-                        {cv.originalName}
-                      </option>
-                    ))}
-                  </Field>
-                  <Field
-                    name="coverLetter"
-                    as="textarea"
-                    rows={5}
-                    maxLength={5000}
-                    hint="optional"
-                  />
-                  <p className="field-hint">{t('profileIntro')}</p>
-                </>
-              )}
-            </ActionForm>
-          ) : (
-            <Notice>{t('noActiveCV')}</Notice>
-          )}
-        </>
-      </ResourceState>
-      <Link className="text-link" to="/candidate/profile">
-        {t('manageCV')}
-      </Link>
-    </Modal>
-  );
-}
+import ApplyModal from './ApplyModal.jsx';
+
 function ReportModal({ job, onClose }) {
   const { t } = useTranslation();
   return (
@@ -132,7 +75,11 @@ export function JobDetail() {
   const format = useFormat();
   const catalogs = useCatalogs();
   const [modal, setModal] = useState(null);
-  const [applied, setApplied] = useState(false);
+  const [submitted, setSubmitted] = useState(null);
+  const past = useResource(user?.role === 'candidate' ? '/me/applications?jobId=' + id : null);
+  const applied =
+    user?.role === 'candidate' &&
+    (submitted?.jobId === id ? submitted : past.data?.find((a) => a.jobId === id));
   const [isSaved, setSaved] = useState(false);
   const savedJobs = useResource(user?.role === 'candidate' ? '/me/saved-jobs?pageSize=50' : null);
   const saved =
@@ -152,9 +99,7 @@ export function JobDetail() {
           {item && (
             <>
               <div className="job-detail-heading">
-                <div className="company-monogram large" aria-hidden="true">
-                  {item.company?.name?.slice(0, 1) || <Briefcase size={28} />}
-                </div>
+                <CompanyLogo large company={item.company} />
                 <div>
                   <Link className="company-link" to={`/companies/${item.company?.id}`}>
                     {item.company?.name}
@@ -215,7 +160,16 @@ export function JobDetail() {
                       {t('deadline')}: {format.date(item.deadline)}
                     </p>
                     {applied ? (
-                      <Notice success="applied" />
+                      <>
+                        {submitted?.id === applied.id ? (
+                          <Notice success="applied" />
+                        ) : (
+                          <Badge status={applied.status} />
+                        )}
+                        <Link className="text-link" to={'/candidate/applications/' + applied.id}>
+                          {t('viewApplication')}
+                        </Link>
+                      </>
                     ) : !user ? (
                       <Link
                         className="button primary full-width"
@@ -259,6 +213,7 @@ export function JobDetail() {
                     <Link className="company-link" to={`/companies/${item.company?.id}`}>
                       {item.company?.name}
                     </Link>
+                    <Recruiter company={item.company} />
                     <p className="preserve-lines">{item.company?.description}</p>
                     {item.company?.website && (
                       <a
@@ -286,9 +241,9 @@ export function JobDetail() {
             <ApplyModal
               job={item}
               onClose={() => setModal(null)}
-              onSuccess={() => {
+              onSuccess={(application) => {
                 setModal(null);
-                setApplied(true);
+                setSubmitted(application);
               }}
             />
           )}
@@ -298,6 +253,22 @@ export function JobDetail() {
     </div>
   );
 }
+function Recruiter({ company }) {
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState();
+  const version = company?.images?.recruiter;
+  if (!version || version === failed) return null;
+  return (
+    <div className="recruiter-line">
+      <img alt="" src={companyImageUrl(version)} onError={() => setFailed(version)} />
+      <div>
+        <small>{t('companyRecruiter')}</small>
+        <strong>{company.recruiterName}</strong>
+      </div>
+    </div>
+  );
+}
+
 export function CompanyDetail() {
   const { id } = useParams();
   const resource = useResource(`/companies/${id}`);
@@ -313,10 +284,11 @@ export function CompanyDetail() {
         <>
           {company && (
             <>
+              {company.images?.cover && (
+                <img className="company-cover" alt="" src={companyImageUrl(company.images.cover)} />
+              )}
               <div className="company-detail-heading">
-                <div className="company-monogram large" aria-hidden="true">
-                  {company.name?.slice(0, 1)}
-                </div>
+                <CompanyLogo large company={company} />
                 <div>
                   <h1>{company.name}</h1>
                   <p>{company.contactEmail}</p>
@@ -324,6 +296,7 @@ export function CompanyDetail() {
               </div>
               <section className="prose-section">
                 <h2>{t('aboutCompany')}</h2>
+                <Recruiter company={company} />
                 <p className="preserve-lines">{company.description}</p>
                 {company.website && (
                   <a className="text-link" href={company.website} target="_blank" rel="noreferrer">
@@ -356,6 +329,8 @@ export function AuthPage({ register = false }) {
   const [params] = useSearchParams();
   const next = safeAuthNext(params.get('next'));
   const continuingApplication = isJobNext(next);
+  const [captchaVersion, changeCaptcha] = useState(0);
+  const refreshCaptcha = () => changeCaptcha((v) => v + 1);
   const [values, setValues] = useState({ name: '', email: '', password: '', role: 'candidate' });
   const change = (event) =>
     setValues((previous) => ({ ...previous, [event.target.name]: event.target.value }));
@@ -376,16 +351,25 @@ export function AuthPage({ register = false }) {
         />
         <Notice success={params.get('changed') === '1' && 'passwordChanged'} />
         <ActionForm
+          key={register ? 'register' : 'login'}
           submit={register ? 'register' : 'login'}
           successMessage={null}
-          onSubmit={(values) =>
-            auth.login(
-              register ? values : { email: values.email, password: values.password },
-              register,
-            )
-          }
+          onSubmit={async (values) => {
+            try {
+              return await auth.login(values, register);
+            } catch (err) {
+              refreshCaptcha();
+              throw err;
+            }
+          }}
           onSuccess={(user) => {
-            navigate(authSuccessPath(user, next));
+            navigate(
+              user.mfaRequired
+                ? '/admin/verify'
+                : user.verified === false
+                  ? '/verify-email' + (next ? '?' + new URLSearchParams({ next }) : '')
+                  : authSuccessPath(user, next),
+            );
           }}
         >
           {({ errors }) => (
@@ -431,6 +415,12 @@ export function AuthPage({ register = false }) {
                 value={values.password}
                 onChange={change}
                 error={errors.password}
+              />
+              <Captcha
+                key={captchaVersion}
+                action={register ? 'register' : 'login'}
+                refresh={refreshCaptcha}
+                error={errors.challenge}
               />
             </>
           )}

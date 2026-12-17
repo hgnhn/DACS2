@@ -1,3 +1,4 @@
+import { TOTP } from 'otpauth';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import request from 'supertest';
 import pg from 'pg';
@@ -7,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { config } from '../src/config.js';
+import { captchaText } from '../src/captcha.js';
 import { createApp } from '../src/app.js';
 import { migrate } from '../scripts/migrate.js';
 import { demoPdf } from '../scripts/seed.js';
@@ -38,20 +40,71 @@ suite('PostgreSQL API integration (separate test database)', () => {
   async function client(role, label) {
     const agent = request.agent(app);
     const csrf = (await agent.get('/api/v1/auth/csrf')).body.data.token;
+    const answer = captchaText((await agent.get('/api/v1/auth/challenge')).body.data.id);
     const registered = await agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', csrf)
+      .set('X-Challenge', String(answer))
       .send({ name: `Test ${label}`, email: `${label}.${run}@test.local`, password, role });
     expect(registered.status).toBe(201);
     const user = registered.body.data;
+    const code = (await agent.get('/api/v1/me/verification')).body.data.demoCode;
+    expect((await mutate(agent, 'post', '/api/v1/auth/verify-email', { code })).status).toBe(200);
     agent.user = user;
     return agent;
   }
   async function mutate(agent, method, url, body) {
     const csrf = (await agent.get('/api/v1/auth/csrf')).body.data.token;
-    return agent[method](url).set('X-CSRF-Token', csrf).send(body);
+    const answer = url.endsWith('/auth/login')
+      ? captchaText((await agent.get('/api/v1/auth/challenge?action=login')).body.data.id)
+      : url.endsWith('/auth/register')
+        ? captchaText((await agent.get('/api/v1/auth/challenge')).body.data.id)
+        : null;
+    const call = agent[method](url).set('X-CSRF-Token', csrf);
+    if (answer) call.set('X-Challenge', answer);
+    if (method === 'post' && url.endsWith('/employer/jobs') && body.status === 'published') {
+      const draft = await call.send({ ...body, status: 'draft' });
+      if (draft.status !== 201) return draft;
+      const result = await checkout(agent, draft.body.data.id);
+      draft.body.data = result.body.data;
+      return draft;
+    }
+    return call.send(body);
   }
-  async function upload(agent, buffer = demoPdf(), name = 'CV.pdf') {
+  async function phoneContact(agent) {
+    const phone = '09' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+    const sent = await mutate(agent, 'post', '/api/v1/me/phone/request', { phone });
+    expect(sent.status).toBe(200);
+    expect(
+      (
+        await mutate(agent, 'post', '/api/v1/me/phone/verify', {
+          phone,
+          code: sent.body.data.demoCode,
+        })
+      ).status,
+    ).toBe(200);
+    return { name: agent.user.name, phone };
+  }
+  async function checkout(agent, jobId) {
+    const order = await mutate(agent, 'post', '/api/v1/payment-orders', {
+      jobId,
+      plan: 'standard',
+    });
+    expect(order.status).toBe(201);
+    const paid = await mutate(
+      agent,
+      'post',
+      '/api/v1/payment-orders/' + order.body.data.id + '/simulate',
+      { paid: true },
+    );
+    expect(paid.status).toBe(200);
+    return agent.get('/api/v1/employer/jobs/' + jobId);
+  }
+  async function upload(
+    agent,
+    buffer = demoPdf(`Name: ${agent.user.name}`, agent.user.email),
+    name = 'CV.pdf',
+  ) {
     const csrf = (await agent.get('/api/v1/auth/csrf')).body.data.token;
     return agent
       .post('/api/v1/me/cvs')
@@ -62,6 +115,7 @@ suite('PostgreSQL API integration (separate test database)', () => {
     pool = new pg.Pool({ connectionString: testUrl });
     await migrate(pool);
     directory = await mkdtemp(path.join(tmpdir(), 'dacs2-api-'));
+    process.env.JOBRADIUS_TEST = 'true';
     app = createApp({ pool, cvDirectory: directory });
     cityId = (
       await pool.query(
@@ -80,14 +134,26 @@ suite('PostgreSQL API integration (separate test database)', () => {
     otherEmployer = await client('employer', 'other');
     const hash = await argon2.hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
     await pool.query(
-      "INSERT INTO users(email,name,role,password_hash) VALUES($1,'Test admin','admin',$2)",
+      "INSERT INTO users(email,name,role,password_hash,verified_at) VALUES($1,'Test admin','admin',$2,now())",
       [`admin.${run}@test.local`, hash],
+    );
+    await pool.query(
+      "INSERT INTO admin_assignments(user_id,level) SELECT id,'root' FROM users WHERE email=$1",
+      [`admin.${run}@test.local`],
     );
     admin = request.agent(app);
     await mutate(admin, 'post', '/api/v1/auth/login', {
       email: `admin.${run}@test.local`,
       password,
     });
+    const mfa = (await admin.get('/api/v1/auth/admin-mfa')).body.data;
+    expect(
+      (
+        await mutate(admin, 'post', '/api/v1/auth/admin-mfa', {
+          code: new TOTP({ secret: mfa.secret }).generate(),
+        })
+      ).status,
+    ).toBe(200);
     const company = await mutate(employer, 'post', '/api/v1/employer/company', {
       name: 'Công ty Kiểm thử',
       description: 'Mô tả kiểm thử',
@@ -96,6 +162,9 @@ suite('PostgreSQL API integration (separate test database)', () => {
       phone: '0900000000',
     });
     expect(company.status).toBe(201);
+    await pool.query("UPDATE companies SET verification='verified' WHERE owner_id=$1", [
+      employerId,
+    ]);
     const created = await mutate(employer, 'post', '/api/v1/employer/jobs', {
       title: 'Lập trình viên có dấu',
       description: 'Phát triển phần mềm',
@@ -153,6 +222,23 @@ suite('PostgreSQL API integration (separate test database)', () => {
     );
     expect(counts.rows[0].total).toBe(1);
   });
+  it('requires a fresh login CAPTCHA even with valid credentials', async () => {
+    const guest = request.agent(app);
+    const token = (await guest.get('/api/v1/auth/csrf')).body.data.token;
+    const login = (answer) =>
+      guest
+        .post('/api/v1/auth/login')
+        .set('X-CSRF-Token', token)
+        .set('X-Challenge', answer)
+        .send({ email: candidate.user.email, password });
+    expect((await login('')).body.error.code).toBe('CHALLENGE_FAILED');
+    const registration = (await guest.get('/api/v1/auth/challenge')).body.data;
+    expect((await login(captchaText(registration.id))).body.error.code).toBe('CHALLENGE_FAILED');
+    const challenge = (await guest.get('/api/v1/auth/challenge?action=login')).body.data;
+    expect((await login('000000')).body.error.code).toBe('CHALLENGE_FAILED');
+    expect((await login(captchaText(challenge.id))).body.error.code).toBe('CHALLENGE_FAILED');
+    expect((await guest.get('/api/v1/auth/me')).body.data).toBeNull();
+  });
   it('rotates authentication CSRF, rejects missing tokens and role escalation', async () => {
     const guest = request.agent(app);
     const old = (await guest.get('/api/v1/auth/csrf')).body.data.token;
@@ -166,9 +252,13 @@ suite('PostgreSQL API integration (separate test database)', () => {
         .status,
     ).toBe(403);
     expect((await candidate.get('/api/v1/employer/jobs')).status).toBe(403);
+    const loginAnswer = captchaText(
+      (await guest.get('/api/v1/auth/challenge?action=login')).body.data.id,
+    );
     const logged = await guest
       .post('/api/v1/auth/login')
       .set('X-CSRF-Token', old)
+      .set('X-Challenge', loginAnswer)
       .send({ email: candidate.user.email, password });
     expect(logged.status).toBe(200);
     expect((await guest.get('/api/v1/auth/csrf')).body.data.token).not.toBe(old);
@@ -212,8 +302,12 @@ suite('PostgreSQL API integration (separate test database)', () => {
     const hiddenApp = createApp({ pool, cvDirectory: hiddenDirectory });
     const person = request.agent(hiddenApp);
     const csrf = (await person.get('/api/v1/auth/csrf')).body.data.token;
+    const answer = captchaText(
+      (await person.get('/api/v1/auth/challenge?action=login')).body.data.id,
+    );
     await person
       .post('/api/v1/auth/login')
+      .set('X-Challenge', answer)
       .set('X-CSRF-Token', csrf)
       .send({ email: `candidate.${run}@test.local`, password })
       .expect(200);
@@ -234,19 +328,27 @@ suite('PostgreSQL API integration (separate test database)', () => {
   });
   it('serializes concurrent apply, retains snapshots, blocks cross company access', async () => {
     const csrf = (await candidate.get('/api/v1/auth/csrf')).body.data.token;
+    const { profileRevision } = (await candidate.get('/api/v1/me/profile')).body.data;
+    const contact = await phoneContact(candidate);
     const results = await Promise.all([
-      candidate
-        .post(`/api/v1/jobs/${job.id}/applications`)
-        .set('X-CSRF-Token', csrf)
-        .send({ cvId: cv.id, coverLetter: 'Original letter' }),
-      candidate
-        .post(`/api/v1/jobs/${job.id}/applications`)
-        .set('X-CSRF-Token', csrf)
-        .send({ cvId: cv.id, coverLetter: 'Original letter' }),
+      candidate.post(`/api/v1/jobs/${job.id}/applications`).set('X-CSRF-Token', csrf).send({
+        cvId: cv.id,
+        reviewedCvId: cv.id,
+        contact,
+        profileRevision,
+        coverLetter: 'Original letter',
+      }),
+      candidate.post(`/api/v1/jobs/${job.id}/applications`).set('X-CSRF-Token', csrf).send({
+        cvId: cv.id,
+        reviewedCvId: cv.id,
+        contact,
+        profileRevision,
+        coverLetter: 'Original letter',
+      }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
     application = results.find((r) => r.status === 201).body.data;
-    expect(application.candidateSnapshot.skills).toEqual(['C++', 'Giao tiếp']);
+    expect(application.candidateSnapshot.skills).toEqual(['teamwork', 'communication']);
     await mutate(candidate, 'patch', '/api/v1/me/profile', {
       name: 'Changed name',
       bio: 'Changed bio',
@@ -254,7 +356,7 @@ suite('PostgreSQL API integration (separate test database)', () => {
     });
     const saved = await candidate.get(`/api/v1/me/applications/${application.id}`);
     expect(saved.body.data.candidateSnapshot.name).toBe(`Test candidate`);
-    expect(saved.body.data.candidateSnapshot.skills).toEqual(['C++', 'Giao tiếp']);
+    expect(saved.body.data.candidateSnapshot.skills).toEqual(['teamwork', 'communication']);
     expect((await candidate.get('/api/v1/me/profile')).body.data.skills).toEqual([]);
     expect((await employer.head(`/api/v1/employer/applications/${application.id}/cv`)).status).toBe(
       200,
@@ -407,10 +509,32 @@ suite('PostgreSQL API integration (separate test database)', () => {
     expect(stats.body.data.applications).toBeGreaterThan(0);
   });
   it('invalidates old sessions on lock then unlock and password change, permits anonymous CSRF refresh', async () => {
-    await mutate(admin, 'patch', `/api/v1/admin/users/${candidateId}/status`, {
-      status: 'blocked',
+    const reviewer = request.agent(app);
+    const email = 'reviewer.' + run + '@test.local';
+    await pool.query(
+      `WITH u AS (INSERT INTO users(email,name,role,password_hash,verified_at)
+      SELECT $1,'Reviewer','admin',password_hash,now() FROM users WHERE email=$2 RETURNING id)
+      INSERT INTO admin_assignments(user_id,level) SELECT id,'root' FROM u`,
+      [email, 'admin.' + run + '@test.local'],
+    );
+    await mutate(reviewer, 'post', '/api/v1/auth/login', { email, password });
+    const { secret } = (await reviewer.get('/api/v1/auth/admin-mfa')).body.data;
+    await mutate(reviewer, 'post', '/api/v1/auth/admin-mfa', {
+      code: new TOTP({ secret }).generate(),
     });
-    await mutate(admin, 'patch', `/api/v1/admin/users/${candidateId}/status`, { status: 'active' });
+    for (const status of ['blocked', 'active']) {
+      const ticket = await mutate(
+        admin,
+        'patch',
+        '/api/v1/admin/users/' + candidateId + '/status',
+        { status, reason: 'Independent review' },
+      );
+      expect(ticket.status).toBe(202);
+      const route = '/api/v1/admin/moderation-cases/' + ticket.body.data.id;
+      const body = { action: status === 'active' ? 'restore' : 'hide', note: 'Checked' };
+      expect((await mutate(admin, 'patch', route, body)).status).toBe(403);
+      expect((await mutate(reviewer, 'patch', route, body)).status).toBe(200);
+    }
     expect((await candidate.get('/api/v1/me/profile')).status).toBe(401);
     expect((await candidate.get('/api/v1/auth/csrf')).status).toBe(200);
     await mutate(candidate, 'post', '/api/v1/auth/login', {
@@ -464,6 +588,8 @@ suite('PostgreSQL API integration (separate test database)', () => {
   it('orders close/apply and archive/apply races without partial applications or events', async () => {
     const person = await client('candidate', 'race');
     const own = (await upload(person)).body.data;
+    const contact = await phoneContact(person);
+    const { profileRevision } = (await person.get('/api/v1/me/profile')).body.data;
     const create = () =>
       mutate(employer, 'post', '/api/v1/employer/jobs', {
         title: 'Race job',
@@ -482,7 +608,7 @@ suite('PostgreSQL API integration (separate test database)', () => {
       person
         .post(`/api/v1/jobs/${j.id}/applications`)
         .set('X-CSRF-Token', ct)
-        .send({ cvId: own.id }),
+        .send({ cvId: own.id, contact, reviewedCvId: own.id, profileRevision }),
       employer
         .patch(`/api/v1/employer/jobs/${j.id}/status`)
         .set('X-CSRF-Token', et)
@@ -500,7 +626,7 @@ suite('PostgreSQL API integration (separate test database)', () => {
       person
         .post(`/api/v1/jobs/${j2.id}/applications`)
         .set('X-CSRF-Token', ct)
-        .send({ cvId: own.id }),
+        .send({ cvId: own.id, contact, reviewedCvId: own.id, profileRevision }),
       person
         .patch(`/api/v1/me/cvs/${own.id}/archive`)
         .set('X-CSRF-Token', ct)
@@ -539,9 +665,11 @@ suite('PostgreSQL API integration (separate test database)', () => {
       status: 'published',
       expectedStatus: 'draft',
     });
-    expect(published.status).toBe(200);
-    expect(published.body.data.dueAt).toBe('2099-01-01T17:00:00.000Z');
-    expect(published.body.data.deadline).toBe('2099-01-01');
+    expect(published.status).toBe(409);
+    expect(published.body.error.code).toBe('PAYMENT_REQUIRED');
+    const live = await checkout(employer, id);
+    expect(new Date(live.body.data.dueAt).getTime()).toBeLessThan(Date.now() + 31 * 86400000);
+    expect(live.body.data.deadline).toBe('2099-01-01');
   });
   it('enforces mixed NULL CHECK constraints directly in PostgreSQL', async () => {
     for (const [columns, values] of [
@@ -669,6 +797,8 @@ suite('PostgreSQL API integration (separate test database)', () => {
     const cvResponse = await upload(person);
     expect(cvResponse.status).toBe(201);
     const own = cvResponse.body.data;
+    const contact = await phoneContact(person);
+    const { profileRevision } = (await person.get('/api/v1/me/profile')).body.data;
     const candidateToken = (await person.get('/api/v1/auth/csrf')).body.data.token;
     const adminToken = (await admin.get('/api/v1/auth/csrf')).body.data.token;
     for (let round = 0; round < 3; round++) {
@@ -688,7 +818,13 @@ suite('PostgreSQL API integration (separate test database)', () => {
         person
           .post(`/api/v1/jobs/${target.id}/applications`)
           .set('X-CSRF-Token', candidateToken)
-          .send({ cvId: own.id, coverLetter: 'Immutable original letter' }),
+          .send({
+            cvId: own.id,
+            contact,
+            reviewedCvId: own.id,
+            profileRevision,
+            coverLetter: 'Immutable original letter',
+          }),
         admin
           .patch(`/api/v1/admin/jobs/${target.id}/moderation`)
           .set('X-CSRF-Token', adminToken)
@@ -742,6 +878,8 @@ suite('PostgreSQL API integration (separate test database)', () => {
   it('conflicts withdraw versus employer processing and redacts every employer list, detail and CV route', async () => {
     const person = await client('candidate', 'withdraw_race');
     const own = (await upload(person)).body.data;
+    const contact = await phoneContact(person);
+    const { profileRevision } = (await person.get('/api/v1/me/profile')).body.data;
     const candidateToken = (await person.get('/api/v1/auth/csrf')).body.data.token,
       employerToken = (await employer.get('/api/v1/auth/csrf')).body.data.token;
     for (let round = 0; round < 3; round++) {
@@ -759,6 +897,9 @@ suite('PostgreSQL API integration (separate test database)', () => {
       ).body.data;
       const applied = await mutate(person, 'post', `/api/v1/jobs/${target.id}/applications`, {
         cvId: own.id,
+        contact,
+        reviewedCvId: own.id,
+        profileRevision,
         coverLetter: 'Private cover letter',
       });
       expect(applied.status).toBe(201);

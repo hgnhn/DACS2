@@ -1,3 +1,7 @@
+# Yêu cầu 2.0
+
+[Đặc tả bổ sung 2.0](jobradius-2.md) cập nhật quyền theo địa bàn, trạng thái kiểm duyệt, dữ liệu tối thiểu khi chia sẻ, thanh toán và ghép nối. Các yêu cầu của bản đầu được giữ dưới đây để truy vết.
+
 # Đặc tả yêu cầu và truy vết
 
 Vai trò: khách, `candidate`, `employer`, `admin`. Backend lấy ID người dùng từ session; không nhận owner/role quản trị từ client. `/api/v1` là tiền tố các API bên dưới. 401: chưa xác thực/hết phiên; 403: vai trò/CSRF; 404: tài nguyên thiếu hoặc ngoài phạm vi; 409: trùng/xung đột; 422: đầu vào sai.

@@ -1,3 +1,4 @@
+import { verifyMobile, randomMobile, verifyCompany } from './helpers.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
@@ -31,12 +32,10 @@ test.afterAll(async () => database?.end());
 async function account(browser, role, prefix, options) {
   // Account creation is covered in auth E2E. These fixtures do not spend its registration quota.
   const email = `${prefix}-${randomUUID()}@e2e.local`;
-  await database.query('INSERT INTO users(email,name,role,password_hash) VALUES($1,$2,$3,$4)', [
-    email,
-    `E2E ${role}`,
-    role,
-    passwordHash,
-  ]);
+  await database.query(
+    'INSERT INTO users(email,name,role,password_hash,verified_at) VALUES($1,$2,$3,$4,now())',
+    [email, `E2E ${role}`, role, passwordHash],
+  );
   const context = await browser.newContext({ ...options, baseURL: 'http://localhost:3000' });
   try {
     await context.route('https://tile.openstreetmap.org/**', (route) => route.abort());
@@ -73,7 +72,8 @@ test('profile and job drafts warn before leaving, and archived CVs can be used a
     await expect(page).toHaveURL(/\/candidate\/saved$/);
     await page.goBack();
 
-    await field(page, 'PDF CV').setInputFiles(pdf);
+    await page.getByRole('button', { name: /Use an existing CV/ }).click();
+    await field(page, 'CV file').setInputFiles(pdf);
     const beforeUnload = await page.evaluate(() => {
       const event = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(event);
@@ -84,7 +84,7 @@ test('profile and job drafts warn before leaving, and archived CVs can be used a
     const cv = page.locator('.cv-item').filter({ hasText: pdf.name });
     await cv.getByRole('button', { name: 'Archive', exact: true }).click();
     await cv.getByRole('button', { name: 'Restore CV' }).click();
-    await expect(page.getByText('CV restored. You can select it when applying.')).toBeVisible();
+    await expect(page.getByText('CV restored.')).toBeVisible();
     await expect(cv.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
     const stored = (await (await candidate.context.request.get('/api/v1/me/cvs')).json()).data[0];
     expect(stored.archived).toBe(false);
@@ -136,6 +136,7 @@ test('employer can select the 51st posting, search snapshots and return to the s
       contactEmail: employer.email,
       phone: '0900000000',
     });
+    await verifyCompany(browser, request);
     const job = await mutate(request, 'POST', '/employer/jobs', {
       title: 'Tin thứ 51',
       description: 'Dữ liệu mẫu',
@@ -146,29 +147,42 @@ test('employer can select the 51st posting, search snapshots and return to the s
       workMode: 'remote',
       requiredExperience: 0,
       deadline: '2099-12-31',
-      status: 'published',
+      status: 'draft',
     });
+    const order = await mutate(request, 'POST', '/payment-orders', {
+      jobId: job.id,
+      plan: 'standard',
+    });
+    await mutate(request, 'POST', '/payment-orders/' + order.id + '/simulate', { paid: true });
     for (let i = 1; i <= 50; i++) {
       await mutate(request, 'POST', '/employer/jobs', { title: `Tin nháp ${i}` });
     }
     const applications = [];
-    for (const candidate of candidates) {
+    const names = ['Nguyễn Giao An', 'Nguyễn Giao Linh'];
+    for (const [index, candidate] of candidates.entries()) {
       const cr = candidate.context.request;
+      const phone = randomMobile();
+      await verifyMobile(cr, phone);
       await mutate(cr, 'PATCH', '/me/profile', {
-        name: 'Nguyễn Giao',
+        name: names[index],
+        phone,
         skills: ['Thiết kế', 'C++'],
       });
-      const token = (await (await cr.get('/api/v1/auth/csrf')).json()).data.token;
-      const uploaded = await cr.post('/api/v1/me/cvs', {
-        headers: { 'X-CSRF-Token': token },
-        multipart: { file: pdf },
-      });
-      expect(uploaded.ok()).toBe(true);
-      const cvId = (await uploaded.json()).data.id;
-      applications.push(await mutate(cr, 'POST', `/jobs/${job.id}/applications`, { cvId }));
-      await mutate(cr, 'PATCH', '/me/profile', { skills: ['SQL'] });
+      applications.push(await mutate(cr, 'POST', `/jobs/${job.id}/applications`, { cvId: null }));
+      await mutate(cr, 'PATCH', '/me/profile', { name: 'Tên sau khi nộp', skills: ['SQL'] });
     }
     const { page } = employer;
+    await page.goto('/notifications');
+    await page.getByRole('button', { name: 'Thông báo', exact: true }).click();
+    const notification = (scope, index) =>
+      page.locator(`${scope} a[href="/employer/applications/${applications[index].id}"]`);
+    for (const scope of ['.feed-all', '#notification-panel']) {
+      for (const [index, name] of names.entries()) {
+        const alert = notification(scope, index);
+        await expect(alert.locator('strong')).toHaveText(name);
+        await expect(alert.locator('.feed-job')).toHaveText(job.title);
+      }
+    }
     await page.goto('/employer/applications?pageSize=1');
     const select = page.getByLabel('Tin tuyển dụng', { exact: true });
     const jobPager = page.getByRole('navigation', { name: /Danh sách tin tuyển dụng/ });
@@ -203,6 +217,10 @@ test('employer can select the 51st posting, search snapshots and return to the s
       `/me/applications/${applications[0].id}/withdraw`,
       { expectedStatus: 'submitted' },
     );
+    await page.goto('/notifications');
+    await expect(notification('.feed-all', 0)).toContainText(job.title);
+    await expect(notification('.feed-all', 0)).not.toContainText(names[0]);
+    await expect(notification('.feed-all', 1)).toContainText(names[1]);
     const find = async (q) => {
       const result = await request.get(
         `/api/v1/employer/applications?jobId=${job.id}&q=${encodeURIComponent(q)}`,

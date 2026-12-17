@@ -34,7 +34,7 @@ function PdfLoader(props) {
     );
   return <p role="status">{t('pdfLoading')}</p>;
 }
-export function CvPreviewButton({ path, filename }) {
+export function CvPreviewButton({ path, filename, label = 'previewCV' }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
   return (
@@ -45,10 +45,10 @@ export function CvPreviewButton({ path, filename }) {
         onClick={() => setOpen(true)}
       >
         <Eye size={18} />
-        {t('previewCV')}
+        {t(label)}
       </button>
       {open && (
-        <Modal title="previewCV" onClose={() => setOpen(false)} wide className="pdf-modal">
+        <Modal title={label} onClose={() => setOpen(false)} wide className="pdf-modal">
           <PdfLoader path={path} filename={filename} />
         </Modal>
       )}

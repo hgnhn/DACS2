@@ -1,3 +1,7 @@
+# Kiểm thử 2.0
+
+Các ca trong `server/tests/market.test.js` kiểm tra API với PostgreSQL, gồm khóa theo địa bàn, xác minh một lần, hồ sơ ẩn danh, CV tự tạo, báo cáo, lời mời, thanh toán và hoàn tiền. Chạy `npm test`, sau đó `npm run build` và `npm run test:e2e`. Để kiểm tra mô hình thật, chạy `npm run model:setup`, đặt biến môi trường `TEST_E5=1` và chạy `npm test --workspace server -- tests/market.test.js`. Đánh giá 300 cặp bằng `npm run test:matching`. Xem [giới hạn đánh giá và dữ liệu mẫu](jobradius-2.md).
+
 # Kế hoạch kiểm thử và bằng chứng
 
 Ngày **04/12/2026**, lần kiểm tra luồng hồ sơ đạt **38 frontend, 29 backend, 3 contract** và build production. Playwright qua **31/34**, với 3 ca bỏ qua theo cấu hình. Bốn ca mới trên desktop/mobile kiểm cảnh báo rời biểu mẫu, lưu tin nháp, dùng lại CV, chọn tin thứ 51, giữ trang/bộ lọc và tìm theo dữ liệu lúc nộp. Ca tìm kiếm kiểm cả đơn đã rút, dữ liệu sửa sau khi nộp và ký tự mẫu SQL. Demo local cổng 3001 trả 27 tin minh họa. Chưa có lần nghiệm thu trên máy thứ hai.

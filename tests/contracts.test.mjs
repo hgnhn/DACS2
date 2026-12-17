@@ -3,7 +3,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 const api = YAML.parse(readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'));
-const source = readFileSync(new URL('../server/src/app.js', import.meta.url), 'utf8');
+const source = [
+  'app',
+  'adminAuth',
+  'shifts',
+  'recovery',
+  'identity',
+  'phone',
+  'documents',
+  'talent',
+  'governance',
+  'billing',
+]
+  .map((f) => readFileSync(new URL('../server/src/' + f + '.js', import.meta.url), 'utf8'))
+  .join('\n');
 test('OpenAPI bao phủ đúng mọi route API đã triển khai', () => {
   const actual = [...source.matchAll(/api\.(get|post|patch|put|delete)\(\s*'([^']+)'/g)]
     .map(([, method, path]) => `${method.toUpperCase()} ${path.replace(/:([A-Za-z]+)/g, '{$1}')}`)
