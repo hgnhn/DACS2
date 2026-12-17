@@ -462,6 +462,8 @@ export const messages = {
   map: ['Bản đồ', 'Map'],
   sort: ['Sắp xếp', 'Sort'],
   newest: ['Mới nhất', 'Newest'],
+  relevance: ['Phù hợp nhất', 'Most relevant'],
+  relatedTerm: ['Liên quan đến {{term}}', 'Related to {{term}}'],
   salary_desc: ['Lương cao nhất', 'Highest salary'],
   distance_asc: ['Gần nhất', 'Nearest'],
   viewLocation: ['Xem vị trí', 'View location'],

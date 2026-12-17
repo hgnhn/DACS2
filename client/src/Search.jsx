@@ -66,9 +66,15 @@ export default function Search() {
     setFilterError('');
   }, [filterKey, navigationType, params, gps]);
   const appliedPoint = readPoint(params) || gps;
-  const requestedSort = params.get('sort') || defaults.sort;
+  const hasKeyword = !!params.get('q')?.trim();
+  const defaultSort = hasKeyword ? 'relevance' : defaults.sort;
+  const requestedSort = params.get('sort');
   const appliedSort =
-    requestedSort === 'distance_asc' && !appliedPoint ? defaults.sort : requestedSort;
+    !requestedSort ||
+    (requestedSort === 'distance_asc' && !appliedPoint) ||
+    (requestedSort === 'relevance' && !hasKeyword)
+      ? defaultSort
+      : requestedSort;
   const invalidPoint = (params.has('lat') || params.has('lng')) && !readPoint(params);
   const request = {
     ...read(params),
@@ -142,7 +148,11 @@ export default function Search() {
       setFilterError('invalidRange');
       return;
     }
-    const sort = appliedSort;
+    // Keep the default implicit so entering or clearing a keyword updates it.
+    const sort =
+      requestedSort === appliedSort && (appliedSort !== 'relevance' || draft.q.trim())
+        ? appliedSort
+        : '';
     if (sort === 'distance_asc' && !point) {
       setFilterError('locationRequired');
       return;
@@ -444,6 +454,7 @@ export default function Search() {
                 });
               }}
             >
+              {hasKeyword && <option value="relevance">{t('relevance')}</option>}
               <option value="newest">{t('newest')}</option>
               <option value="salary_desc">{t('salary_desc')}</option>
               <option value="distance_asc" disabled={!appliedPoint}>

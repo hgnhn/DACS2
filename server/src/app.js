@@ -391,7 +391,7 @@ export function createApp({ pool = defaultPool, cvDirectory = config.cvDirectory
     const filters = searchInput(req.query),
       search = buildSearch(filters);
     const condition = `${search.where}${map ? ' AND j.lat IS NOT NULL AND j.lng IS NOT NULL' : ''}`;
-    const base = `SELECT ${jobSelect},${search.distance} distance_km ${jobJoin} WHERE ${condition}`;
+    const base = `SELECT ${jobSelect},${search.distance} distance_km, ${search.match} related_term, ${search.titleMatch} title_match ${jobJoin} WHERE ${condition}`;
     const count = await pool.query(
       `SELECT count(*) total ${jobJoin} WHERE ${condition}`,
       search.values,
@@ -410,7 +410,9 @@ export function createApp({ pool = defaultPool, cvDirectory = config.cvDirectory
     );
     success(
       res,
-      rows.map((j) => jobObject(j)),
+      rows.map((j) =>
+        j.related_term ? { ...jobObject(j), relatedTerm: j.related_term } : jobObject(j),
+      ),
       map
         ? { totalMappable: total, truncated: total > 200, limit: 200 }
         : pageMeta(total, { page: filters.page, pageSize: filters.pageSize }),

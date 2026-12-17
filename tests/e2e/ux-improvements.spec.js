@@ -184,6 +184,28 @@ test('applied chips and count ignore drafts; removing a criterion preserves othe
   await expect(page.getByLabel('Từ khóa', { exact: true })).toHaveValue('');
 });
 
+test('HTML search surfaces related Frontend roles and resets ordering when cleared', async ({
+  page,
+}) => {
+  await page.goto('/jobs');
+  const input = page.getByLabel('Từ khóa', { exact: true });
+  const sort = page.getByLabel('Sắp xếp', { exact: true });
+  await expect(sort).toHaveValue('newest');
+  await input.fill('HTML');
+  await input.press('Enter');
+  await expect(sort).toHaveValue('relevance');
+  const related = page.locator('.job-row').filter({ hasText: 'Frontend Developer' }).first();
+  await expect(related.locator('.job-related-term')).toHaveText('Liên quan đến frontend');
+  await sort.selectOption('newest');
+  await expect(sort).toHaveValue('newest');
+  await sort.selectOption('relevance');
+  await expect(page).toHaveURL(/sort=relevance/);
+  await input.fill('');
+  await input.press('Enter');
+  await expect(sort).toHaveValue('newest');
+  await expect(page).not.toHaveURL(/sort=relevance/);
+});
+
 test('sort, pagination and vi/en preserve pending edits without changing the applied search', async ({
   page,
 }) => {

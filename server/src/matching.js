@@ -3,63 +3,9 @@ import { completeScan, suggest, hasInputs } from './recommendations.js';
 import { createHash } from 'node:crypto';
 import { encode } from './semantic.js';
 
-const groups = [
-  ['làm vườn', 'chăm sóc cây xanh', 'chăm sóc cây cảnh', 'gardening'],
-  ['tưới cây', 'tưới nước cho cây', 'watering plants'],
-  ['cắt tỉa cây', 'tỉa cành'],
-  ['bón phân'],
-  ['pha chế', 'barista', 'pha cà phê'],
-  ['bán hàng', 'sales'],
-  ['tư vấn khách hàng', 'customer service'],
-  ['reactjs', 'react.js', 'react'],
-  ['frontend', 'front end', 'phát triển giao diện web'],
-  ['javascript', 'js'],
-  ['vue', 'vuejs'],
-  ['java'],
-  ['phục vụ', 'waiter'],
-  ['thu ngân', 'cashier'],
-  ['giao hàng', 'shipper'],
-  ['html'],
-  ['css'],
-  ['sql'],
-  ['kỹ sư nông nghiệp'],
-  ['phụ bếp', 'kitchen assistant'],
-  ['kế toán', 'accounting', 'accountant', 'hạch toán', 'lập báo cáo tài chính'],
-  ['kiểm toán', 'auditing', 'auditor'],
-  ['điều dưỡng', 'chăm sóc người bệnh', 'nursing', 'nurse'],
-  [
-    'giáo viên tiếng anh',
-    'dạy tiếng anh',
-    'giảng dạy tiếng anh',
-    'english teacher',
-    'english teaching',
-  ],
-  ['thiết kế đồ họa', 'graphic design', 'graphic designer'],
-  ['marketing', 'tiếp thị', 'digital marketing'],
-  ['vận hành kho', 'quản lý kho', 'thủ kho', 'kiểm kê hàng hóa', 'warehouse management'],
-  ['logistics', 'điều phối vận tải', 'điều phối giao nhận'],
-  ['hành chính nhân sự', 'quản trị nhân lực', 'human resources'],
-  ['điện công nghiệp', 'bảo trì điện', 'industrial electrician'],
-  ['cơ khí', 'mechanical engineering', 'mechanical engineer'],
-  ['lễ tân', 'receptionist', 'front desk'],
-  ['đầu bếp', 'chef'],
-  ['phân tích dữ liệu', 'data analysis', 'data analyst'],
-  ['phiên dịch tiếng nhật', 'japanese interpreter', 'thông dịch tiếng nhật'],
-  ['thiết kế nội thất', 'interior design', 'interior designer'],
-];
-export const clean = (s) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replaceAll('đ', 'd')
-    .replace(/[^a-z0-9+#]+/g, ' ')
-    .trim();
-const contains = (text, term) => (' ' + text + ' ').includes(' ' + term + ' ');
-const concepts = groups.map((g) => g.map(clean));
-function identify(text) {
-  return concepts.flatMap((terms, i) => (terms.some((t) => contains(text, t)) ? [i] : []));
-}
+import { clean, groups, contains, identify, relationWeight } from './skillConcepts.js';
+export { clean } from './skillConcepts.js';
+
 export function distance(p, j) {
   if (j.work_mode === 'remote') return 0;
   if ([p.lat, p.lng, j.lat, j.lng].some((x) => x == null)) return null;
@@ -147,18 +93,7 @@ function rankSource(profile, job, source, value, similarity) {
   const parts = requested.map((i) => {
     let best = 0;
     for (const k of ids) {
-      const weight =
-        i === k
-          ? 1
-          : k === 0 && [1, 2, 3].includes(i)
-            ? 0.92
-            : i === 0 && [1, 2, 3].includes(k)
-              ? 0.48
-              : [7, 9, 10, 15, 16].includes(k) && i === 8
-                ? 0.8
-                : [5, 6].includes(i) && [5, 6].includes(k)
-                  ? 0.7
-                  : 0;
+      const weight = relationWeight(k, i);
       if (weight > best) {
         best = weight;
         if (weight) pairs.push(k === i ? groups[i][0] : groups[k][0] + ' → ' + groups[i][0]);

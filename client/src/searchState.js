@@ -70,6 +70,7 @@ export function removeSearchCriterion(params, key) {
         ? ['radiusKm', 'lat', 'lng']
         : [key];
   fields.forEach((field) => next.delete(field));
+  if (key === 'q' && next.get('sort') === 'relevance') next.delete('sort');
   if (key === 'radius' && next.get('sort') === 'distance_asc') next.delete('sort');
   next.set('page', '1');
   return next;

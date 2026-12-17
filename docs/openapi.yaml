@@ -559,7 +559,7 @@ paths:
           schema:
             type: string
             maxLength: 200
-          description: Tiêu đề/công ty/mô tả, bỏ dấu và không phân biệt hoa thường
+          description: Tìm trong tiêu đề, công ty, mô tả, yêu cầu và kỹ năng, không phân biệt hoa thường hay dấu. Kỹ năng đã biết còn khớp với các vị trí liên quan.
         - name: cityId
           in: query
           schema:
@@ -632,11 +632,11 @@ paths:
           schema:
             type: string
             enum:
+              - relevance
               - newest
               - salary_desc
               - distance_asc
-            default: newest
-          description: distance_asc cần điểm tìm kiếm
+          description: Mặc định relevance khi có từ khóa, newest khi không có từ khóa. distance_asc cần điểm tìm kiếm.
         - name: page
           in: query
           schema:
@@ -689,7 +689,7 @@ paths:
           schema:
             type: string
             maxLength: 200
-          description: Tiêu đề/công ty/mô tả, bỏ dấu và không phân biệt hoa thường
+          description: Tìm trong tiêu đề, công ty, mô tả, yêu cầu và kỹ năng, không phân biệt hoa thường hay dấu. Kỹ năng đã biết còn khớp với các vị trí liên quan.
         - name: cityId
           in: query
           schema:
@@ -762,11 +762,11 @@ paths:
           schema:
             type: string
             enum:
+              - relevance
               - newest
               - salary_desc
               - distance_asc
-            default: newest
-          description: distance_asc cần điểm tìm kiếm
+          description: Mặc định relevance khi có từ khóa, newest khi không có từ khóa. distance_asc cần điểm tìm kiếm.
         - name: page
           in: query
           schema:
@@ -6153,6 +6153,9 @@ components:
           format: uuid
         featured:
           type: boolean
+        relatedTerm:
+          type: string
+          description: Nhóm kỹ năng hoặc nghề giúp tìm thấy tin khi không khớp trực tiếp từ khóa.
         questions:
           type: array
           items:

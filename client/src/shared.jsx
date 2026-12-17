@@ -665,6 +665,9 @@ export function JobRow({ job, onLocation, onUnsave, selected = false }) {
           {job.title}
         </Link>
         <p className="company-line">{job.company?.name}</p>
+        {job.relatedTerm && (
+          <p className="job-related-term">{t('relatedTerm', { term: job.relatedTerm })}</p>
+        )}
         <p className="salary-line">{salary(job)}</p>
         <div className="job-meta">
           <span>

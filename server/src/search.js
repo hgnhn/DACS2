@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parse, uuid, fail } from './domain.js';
+import { searchConcept } from './skillConcepts.js';
 const number = (min, max) => z.coerce.number().finite().min(min).max(max).optional();
 export function searchInput(query) {
   const value = parse(
@@ -19,7 +20,7 @@ export function searchInput(query) {
           .number()
           .refine((n) => [3, 5, 10, 20, 50].includes(n))
           .optional(),
-        sort: z.enum(['newest', 'salary_desc', 'distance_asc']).default('newest'),
+        sort: z.enum(['relevance', 'newest', 'salary_desc', 'distance_asc']).optional(),
         page: z.coerce.number().int().min(1).max(100000).default(1),
         pageSize: z.coerce.number().int().min(1).max(50).default(20),
       })
@@ -42,9 +43,48 @@ export function searchInput(query) {
     value.salaryMin > value.salaryMax
   )
     fail(422, 'VALIDATION_ERROR', 'Invalid salary range', { salaryMin: 'SALARY_RANGE_INVALID' });
+  value.sort ??= value.q ? 'relevance' : 'newest';
   return value;
 }
 export const escapeLike = (value) => value.replace(/[\\%_]/g, '\\$&');
+
+// Only normalized dictionary entries reach this regex. Match "front-end"
+// and "front end", while keeping "java" separate from "javascript".
+function skillPattern(aliases) {
+  const terms = aliases.map((term) =>
+    term.replaceAll('+', '\\+').replaceAll(' ', '[[:space:].-]+'),
+  );
+  return '(^|[^a-z0-9+#])(' + terms.join('|') + ')([^a-z0-9+#]|$)';
+}
+
+function keywordSearch(q, bind) {
+  const fields =
+    "j.title, array_to_string(j.required_skills, ' | '), j.requirements, j.description";
+  const text = (columns) => `unaccent(lower(concat_ws(' | ', ${columns})))`;
+  const concept = searchConcept(q);
+  if (!concept) {
+    const literal = bind(`%${escapeLike(q)}%`);
+    const like = `LIKE unaccent(lower(${literal})) ESCAPE '\\'`;
+    return {
+      condition: `${text(fields + ', c.name')} ${like}`,
+      titleMatch: `unaccent(lower(j.title)) ${like}`,
+    };
+  }
+  // Company names can match the requested term, but do not imply that
+  // the company is recruiting for a related occupation.
+  const pattern = bind(skillPattern(concept.aliases));
+  const titleMatch = `unaccent(lower(j.title)) ~ ${pattern}`;
+  const direct = `${text(fields + ', c.name')} ~ ${pattern}`;
+  if (!concept.related.length) return { condition: direct, titleMatch };
+  const related = concept.related.map(({ aliases, label }) => ({
+    test: `${text(fields)} ~ ${bind(skillPattern(aliases))}`,
+    label: bind(label),
+  }));
+  const branches = related.map(({ test, label }) => `WHEN ${test} THEN ${label}::text`).join(' ');
+  const match = `CASE WHEN ${direct} THEN '' ${branches} END`;
+  return { condition: `(${match}) IS NOT NULL`, match, titleMatch };
+}
+
 export function buildSearch(filters) {
   const values = [];
   // Bài 4 · SQL chỉ chứa vị trí $1, $2… Câu lệnh và mảng giá trị được chuyển riêng cho PostgreSQL.
@@ -53,12 +93,8 @@ export function buildSearch(filters) {
     return `$${values.length}`;
   };
   const where = [`j.status='published'`, `j.hidden=false`, `u.status='active'`, `j.due_at>now()`];
-  if (filters.q) {
-    const p = bind(`%${escapeLike(filters.q)}%`);
-    where.push(
-      `unaccent(lower(j.title||' '||c.name||' '||j.description)) LIKE unaccent(lower(${p})) ESCAPE '\\'`,
-    );
-  }
+  const keyword = filters.q && keywordSearch(filters.q, bind);
+  if (keyword) where.push(keyword.condition);
   for (const [api, column] of [
     ['cityId', 'city_id'],
     ['categoryId', 'category_id'],
@@ -84,9 +120,18 @@ export function buildSearch(filters) {
     );
   }
   const order = {
+    relevance:
+      "(related_term = '') DESC,title_match DESC,featured DESC,published_at DESC NULLS LAST,id ASC",
     newest: 'featured DESC,published_at DESC NULLS LAST,id ASC',
     salary_desc: 'salary_max DESC NULLS LAST,published_at DESC NULLS LAST,id ASC',
     distance_asc: 'distance_km ASC NULLS LAST,published_at DESC NULLS LAST,id ASC',
   }[filters.sort];
-  return { values, where: where.join(' AND '), distance, order };
+  return {
+    values,
+    where: where.join(' AND '),
+    distance,
+    order,
+    match: keyword?.match ?? "''::text",
+    titleMatch: keyword?.titleMatch ?? 'false',
+  };
 }

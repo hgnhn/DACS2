@@ -729,6 +729,15 @@ hr {
   color: var(--muted);
   margin-top: 4px;
 }
+.job-related-term {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 8px;
+  background: var(--subtle);
+  color: #075e57;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
 .salary-line {
   color: #087568;
   font-size: 0.89rem;

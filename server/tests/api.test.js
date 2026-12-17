@@ -276,6 +276,57 @@ suite('PostgreSQL API integration (separate test database)', () => {
     const literal = await request(app).get('/api/v1/jobs').query({ q: '%_' });
     expect(literal.body.data).toEqual([]);
   });
+  it('ranks literal skills ahead of related roles and applies the same expansion to the map', async ({
+    onTestFinished,
+  }) => {
+    const created = [];
+    onTestFinished(async () => {
+      await pool.query("UPDATE jobs SET status='closed' WHERE id=ANY($1::uuid[])", [created]);
+    });
+    const make = async (title, description, requirements, skills, salary) => {
+      const { rows } = await pool.query(
+        `INSERT INTO jobs(company_id,title,description,requirements,required_skills,category_id,city_id,
+          employment_type,work_mode,address,lat,lng,deadline,due_at,status,published_at,salary_min,salary_max)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,'full_time','onsite','Test',-33.95,151.2,'2099-01-01',
+            '2099-01-02','published',now(),$8,$8) RETURNING id`,
+        [job.company.id, title, description, requirements, skills, categoryId, cityId, salary],
+      );
+      created.push(rows[0].id);
+      return rows[0].id;
+    };
+    const description = await make('Web developer', 'Thành thạo HTML', 'Web', [], 101);
+    const requirement = await make('Web designer', 'Web', 'Nắm vững HTML5', [], 102);
+    const skill = await make('Web editor', 'Web', 'Web', ['html'], 103);
+    const role = await make('Frontend Developer', 'Web', 'Web', [], 104);
+    const prose = await make('Developer', 'Giỏi Front-end', 'Web', [], 105);
+    const unrelated = await make('Backend', 'JavaScript', 'Web', ['XHTML'], 106);
+    const query = { q: ' hTmL ', lat: -33.95, lng: 151.2, radiusKm: 3, cityId };
+    const find = async (params = {}, path = '/api/v1/jobs') => {
+      const result = await request(app)
+        .get(path)
+        .query({ ...query, ...params });
+      expect(result.status).toBe(200);
+      return result.body;
+    };
+    const list = await find();
+    expect(list.meta.total).toBe(5);
+    const ids = list.data.map((row) => row.id);
+    expect(ids.slice(0, 3).sort()).toEqual([description, requirement, skill].sort());
+    expect(ids.slice(3).sort()).toEqual([role, prose].sort());
+    expect(list.data.slice(3).map((row) => row.relatedTerm)).toEqual(['frontend', 'frontend']);
+    expect((await find({}, '/api/v1/jobs/map')).data.map((row) => row.id)).toEqual(ids);
+    expect((await find({ pageSize: 3, page: 2 })).data.map((row) => row.id)).toEqual(ids.slice(3));
+    expect((await find({ salaryMin: 104, sort: 'salary_desc' })).data.map((row) => row.id)).toEqual(
+      [prose, role],
+    );
+    expect((await find({ workMode: 'remote' })).data).toEqual([]);
+    expect((await find({ q: 'lap trinh giao dien web' })).data.map((row) => row.id).sort()).toEqual(
+      [role, prose].sort(),
+    );
+    expect((await find({ q: 'Java' })).data).toEqual([]);
+    expect((await find({ q: 'Senior Frontend' })).data).toEqual([]);
+    expect((await find({ q: 'XHTML' })).data.map((row) => row.id)).toEqual([unrelated]);
+  });
   it('rejects invalid uploads without leaving files and protects private downloads', async () => {
     const before = await readdir(directory);
     expect((await upload(candidate, Buffer.from('not a PDF'), 'fake.pdf')).status).toBe(422);
